@@ -1,0 +1,175 @@
+// rules/move.js — dadu, langkah, dan efek petak. Semua fungsi memutasi `state` (salinan milik engine)
+// dan menambah event ke `ev` sesuai urutan animasi.
+import { NASIB, effectValues } from '../cards.js';
+import { MAX_HAND, boardOf, drawCard } from '../state.js';
+
+export const MAX_DEPTH = 4;      // depth 0..4 → paling banyak 5 petak berantai dalam satu giliran
+export const PAUSED = 'paused';  // resolveTile berhenti menunggu keputusan pemain (pending sudah diisi)
+
+// Urutan langkah di satu petak. Keputusan pemain menunda resolveTile; kelanjutannya disimpan sebagai
+// data `then = { step, p, depth }` lalu dilanjutkan lewat resolveTile(..., then.depth, then.step).
+export const STEPS = ['trap', 'ladder', 'snake', 'snakeFall', 'jurus', 'nasib', 'tile', 'senggol'];
+
+// Tunda untuk keputusan: pending = { kind, p, ...data, then }. Dipakai Task 5/6 (sogok, beli kartu/properti/rumah).
+export function pause(state, decision, then) {
+  state.pending = { ...decision, then };
+  return PAUSED;
+}
+
+export function gainCard(state, p, reason, rand, ev) {
+  const pl = state.players[p];
+  if (pl.cards.length >= MAX_HAND) return null;
+  const card = drawCard(state, rand);
+  if (card == null) return null;
+  pl.cards.push(card);
+  ev.push({ type: 'card_gain', p, card, reason });
+  return card;
+}
+
+// Maju n langkah; kelebihan dari petak akhir memantul mundur.
+export function stepForward(state, p, n, ev) {
+  const pl = state.players[p], path = [];
+  let pos = pl.pos, dir = 1;
+  for (let i = 0; i < n; i++) {
+    if (pos === state.size) dir = -1;
+    pos += dir; path.push(pos);
+  }
+  pl.pos = pos;
+  if (path.length) ev.push({ type: 'move', p, path });
+  if (dir === -1) ev.push({ type: 'bounce', p });
+}
+
+// Mundur n langkah, tidak pernah di bawah petak 1.
+export function stepBack(state, p, n, ev) {
+  const pl = state.players[p], path = [];
+  for (let pos = pl.pos, i = 0; i < n && pos > 1; i++) path.push(--pos);
+  if (!path.length) return;
+  pl.pos = path[path.length - 1];
+  ev.push({ type: 'move', p, path });
+}
+
+export function rollAndMove(state, p, rand, ev) {
+  const pl = state.players[p];
+  const n = rand(6) + 1;
+  ev.push({ type: 'dice', p, n });
+  if (pl.reverse) { pl.reverse = false; stepBack(state, p, n, ev); }
+  else stepForward(state, p, n, ev);
+  return resolveTile(state, p, rand, ev, 0);
+}
+
+// Efek petak tempat pemain `p` berdiri. Urutan: jebakan → tangga/ular → Jurus → Nasib (rekursif) → [properti] → senggol.
+// Efek yang memindahkan pemain memanggil ulang resolveTile (depth+1) di petak baru; semua panggilan ulang ada di
+// posisi ekor, jadi PAUSED dari kedalaman mana pun langsung naik ke engine dan kelanjutan `then` cukup satu.
+// `from` = langkah pertama yang dijalankan (untuk melanjutkan setelah keputusan). Mengembalikan PAUSED atau undefined.
+export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
+  const at = STEPS.indexOf(from);
+  if (at < 0) throw new Error(`Langkah resolveTile tidak dikenal: ${from}`);
+  const runs = step => STEPS.indexOf(step) >= at;
+  const pl = state.players[p], board = boardOf(state), tile = pl.pos;
+  if (depth > MAX_DEPTH || tile === state.size) return;
+
+  if (runs('trap')) {
+    const owner = state.traps[tile];
+    if (owner != null && owner !== p) {
+      delete state.traps[tile];
+      const to = Math.max(1, tile - effectValues(state.settings.intensity).pinjol);
+      ev.push({ type: 'trap', p, tile, from: tile, to });
+      pl.pos = to;
+      // [SISIP Task 5] Rezeki menyala: kena Pinjol juga menambah utang (BAL.pinjolDebt).
+      return resolveTile(state, p, rand, ev, depth + 1);
+    }
+  }
+
+  if (runs('ladder')) {
+    const lad = board.ladders.find(l => l.from === tile);
+    if (lad) {
+      ev.push({ type: 'ladder', p, from: tile, to: lad.to });
+      pl.stats.ladders++;
+      pl.pos = lad.to;
+      return resolveTile(state, p, rand, ev, depth + 1);
+    }
+  }
+
+  const sn = board.snakes.find(s => s.from === tile);
+  if (sn && runs('snake')) {
+    // [SISIP Task 5 — keputusan SOGOK] Rezeki menyala dan koin cukup:
+    //   return pause(state, { kind: 'sogok', p, tile, cost }, { step: 'snakeFall', p, depth });
+    //   DECIDE ya → bayar, event sogok, lanjut resolveTile(..., depth, 'jurus'); tidak → resume dari then (snakeFall).
+  }
+  if (sn && runs('snakeFall')) {
+    ev.push({ type: 'snake', p, from: tile, to: sn.to });
+    pl.stats.snakes++;
+    pl.pos = sn.to;
+    gainCard(state, p, 'hiburan', rand, ev);
+    // [SISIP Task 5] Rezeki menyala: ular Pinjol juga menambah utang.
+    return resolveTile(state, p, rand, ev, depth + 1);
+  }
+
+  if (runs('jurus') && board.jurus.includes(tile)) {
+    // [SISIP Task 5 — keputusan BELI KARTU] Rezeki menyala: kartu tidak gratis.
+    //   return pause(state, { kind: 'buy_card', p, price }, { step: 'nasib', p, depth });
+    //   (petak Jurus dan Nasib tidak pernah sama, jadi lanjut dari 'nasib' = lanjut ke senggol.)
+    gainCard(state, p, 'jurus', rand, ev);
+  }
+
+  if (runs('nasib') && board.nasib.includes(tile)) {
+    applyNasib(state, p, rand, ev);
+    if (pl.pos !== tile) return resolveTile(state, p, rand, ev, depth + 1);
+  }
+
+  if (runs('tile')) {
+    // [SISIP Task 6 — properti/KPR] Properti kosong: pause(state, { kind: 'buy_prop', p, tile, price }, { step: 'senggol', p, depth });
+    //   milik orang lain: bayar sewa (event rent). Petak KPR: pause(... kind: 'buy_house' ...).
+  }
+
+  if (runs('senggol')) senggol(state, p, ev);
+}
+
+// Kartu Nasib acak, lempar dadu, terapkan baris yang cocok.
+export function applyNasib(state, p, rand, ev) {
+  const pl = state.players[p];
+  const card = NASIB[rand(NASIB.length)];
+  const roll = rand(6) + 1;
+  const [, , text, fx] = card.rows.find(([lo, hi]) => roll >= lo && roll <= hi);
+  ev.push({ type: 'nasib', p, title: card.title, roll, text });
+  for (let i = 0; i < (fx.card || 0); i++) gainCard(state, p, 'nasib', rand, ev);
+  if (fx.skip) pl.skip += fx.skip;
+  // [SISIP Task 5] fx.coins diterapkan hanya saat Rezeki menyala (event coins).
+  if (fx.move > 0) stepForward(state, p, fx.move, ev);
+  if (fx.move < 0) stepBack(state, p, -fx.move, ev);
+}
+
+// Mendarat di petak yang sudah ditempati → bidak lama mundur 2 (tidak berlaku di petak 1). Tidak berantai.
+export function senggol(state, p, ev) {
+  const tile = state.players[p].pos;
+  if (tile <= 1) return;
+  const to = Math.max(1, tile - 2);
+  state.players.forEach((q, i) => {
+    if (i === p || q.pos !== tile) return;
+    q.pos = to;
+    ev.push({ type: 'senggol', p: i, by: p, from: tile, to });
+  });
+}
+
+// ───────── Pensiun & akhir game (sementara: Syarat pensiun Mati). Task 7 mengganti blok ini. ─────────
+export function scoreOf(state, p) { return state.players[p].pos; }
+
+export function ranking(state) {
+  return state.players.map((_, p) => ({ p, score: scoreOf(state, p) }))
+    .sort((a, b) => b.score - a.score || a.p - b.p);
+}
+
+export function endGame(state, reason, ev) {
+  const r = ranking(state);
+  state.over = true;
+  state.pending = null;
+  state.result = { reason, ranking: r };
+  ev.push({ type: 'over', reason, ranking: r });
+}
+
+// Pemain sampai tepat di petak akhir. Mode 'mati': langsung pensiun dan game selesai.
+export function reachEnd(state, p, ev) {
+  const pl = state.players[p];
+  ev.push({ type: 'retire', p, gen: pl.gen, score: scoreOf(state, p) });
+  endGame(state, 'finish', ev);
+}
