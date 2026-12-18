@@ -33,7 +33,7 @@ const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4'
 const cleanName = n => String(n ?? '').trim().slice(0, 16);
 
 export class HostSession {
-  // `snapshot` (internal): objek simpanan tr.host.v1 untuk restore (dan nanti fromBackup, Task 10b).
+  // `snapshot` (internal): objek simpanan tr.host.v1 untuk restore dan fromBackup.
   constructor({ transport, storage, clock, rand, hostPlayer, code, botDelayMs = HOST.botDelayMs, snapshot = null }) {
     Object.assign(this, { transport, storage, clock, rand, botDelayMs });
     this.listeners = {};
@@ -60,6 +60,7 @@ export class HostSession {
     }
 
     transport.onConnection(conn => this._onConnection(conn));
+    transport.onClosing?.(() => this.dispose()); // tab ditutup: berhenti sebelum koneksi diputus satu per satu
     this._schedulePing();
     if (this._state && !this._state.over) {
       // Dipulihkan: pending diterbitkan ulang dengan timer penuh; klien menerima STATE saat tersambung ulang.
@@ -73,12 +74,38 @@ export class HostSession {
   // Memulihkan host dari simpanan lokal. Null bila tidak ada, rusak, versi beda, atau lebih tua dari 120 detik
   // (simpanan yang ditolak dihapus).
   static restore({ transport, storage, clock, rand, botDelayMs }) {
+    const snap = HostSession.savedSnapshot({ storage, clock });
+    return snap && new HostSession({ transport, storage, clock, rand, botDelayMs, snapshot: snap });
+  }
+
+  // Simpanan tr.host.v1 yang masih bisa dipulihkan, atau null (simpanan yang tidak layak dihapus).
+  static savedSnapshot({ storage, clock }) {
     const snap = storage.get(STORAGE_KEY);
     if (!snap) return null;
     const ok = snap.v === 1 && snap.version === VERSION && typeof snap.savedAt === 'number'
       && clock.now() - snap.savedAt <= HOST.staleMs && Array.isArray(snap.seats) && !snap.state?.over;
     if (!ok) { storage.remove(STORAGE_KEY); return null; }
-    return new HostSession({ transport, storage, clock, rand, botDelayMs, snapshot: snap });
+    return snap;
+  }
+
+  // Pindah host (Task 10b): cadangan di kursi `mySeat` menjadi host `hostGen` dari BACKUP terakhirnya.
+  // Kursi host lama: putus + autopilot (tokennya tetap, supaya bisa kembali sebagai pemain). Kursi sendiri menjadi
+  // pemain lokal (status AFK-nya dibawa apa adanya; aksi lokal pertama menghapusnya). Pending diterbitkan ulang
+  // dengan timer penuh; klien lain punya 20 detik untuk menyambung sebelum ditandai putus. Cadangan baru dipilih
+  // saat klien tersambung (BACKUP ikut tiap commit).
+  static fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs }) {
+    const snap = structuredClone(snapshot);
+    if (!snap?.state || snap.state.over) throw new Error('Snapshot tidak bisa dilanjutkan');
+    const seat = snap.seats[mySeat];
+    if (!seat || seat.bot || !(hostGen > (snap.hostGen ?? 0))) throw new Error('Kursi atau hostGen tidak sah');
+    const old = snap.hostSeat ?? 0;
+    snap.hostGen = hostGen;
+    snap.hostSeat = mySeat;
+    snap.seats.forEach((s, i) => { s.host = i === mySeat; });
+    if (old !== mySeat) snap.state.players[old].autopilot = true;
+    const h = new HostSession({ transport, storage, clock, rand, botDelayMs, snapshot: snap });
+    if (old !== mySeat) h.seats[old].away = true;
+    return h;
   }
 
   get state() { return this._state; }
@@ -163,6 +190,24 @@ export class HostSession {
     this.dispose();
   }
 
+  // Ada host dengan hostGen lebih tinggi: mundur supaya tidak ada dua host. Klien diberi MOVED (tanpa END) lalu
+  // diputus sehingga menyambung ke host baru; simpanan dihapus. Event 'superseded' membawa kursi dan token host ini
+  // supaya UI bisa bergabung ke host baru sebagai pemain biasa. ID peer (transport) ikut dilepas.
+  stepDown(hostGen) {
+    if (this.disposed || !(hostGen > this.hostGen)) return;
+    for (const c of [...this.conns]) {
+      c.dead = true;
+      if (c.seat) c.conn.send({ type: MSG.MOVED, hostGen });
+      c.conn.close();
+    }
+    this.storage.remove(STORAGE_KEY);
+    this.dispose();
+    this.transport.destroy?.(); // lepas ID peer lama
+    const seat = this.seats[this.hostSeat];
+    this._emit('superseded', { hostGen, code: this.code, seat: this.hostSeat, token: seat.token, name: seat.name,
+      avatar: seat.avatar });
+  }
+
   // Hentikan semua timer dan abaikan pesan berikutnya (tab ditutup). Simpanan dibiarkan untuk restore.
   dispose() {
     this.disposed = true;
@@ -244,6 +289,12 @@ export class HostSession {
   _hello(c, m) {
     const reject = reason => { c.dead = true; c.conn.send({ type: MSG.REJECT, reason }); c.conn.close(); };
     if (m.version !== VERSION) return reject(REJECT.VERSION);
+    // Game sudah pindah ke host lain (hanya di tengah game; lobby tidak pernah pindah host).
+    if (this._state && typeof m.hostGen === 'number' && m.hostGen > this.hostGen) {
+      c.dead = true;
+      c.conn.close();
+      return this.stepDown(m.hostGen);
+    }
     if (typeof m.token === 'string' && m.token) {
       const seat = this.seats.find((s, i) => s.token === m.token && i !== this.hostSeat);
       if (seat) return this._attach(c, seat);
@@ -274,7 +325,8 @@ export class HostSession {
   }
 
   _welcome(seat) {
-    if (seat.conn) seat.conn.conn.send({ type: MSG.WELCOME, seat: this.seats.indexOf(seat), token: seat.token, code: this.code });
+    if (seat.conn) seat.conn.conn.send({ type: MSG.WELCOME, seat: this.seats.indexOf(seat), token: seat.token, code: this.code,
+      hostGen: this.hostGen });
   }
 
   _expel(seat, reason) {

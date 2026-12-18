@@ -28,23 +28,60 @@ function wrap(me, shared) {
   };
 }
 
-// `hostTransport.onConnection(cb)`: pendaftar terakhir yang menerima koneksi baru (host yang dipulihkan
-// memakai transport yang sama). `connect()` → Conn sisi klien. `dropAll()` memutus semua koneksi (host crash).
+const DEFAULT_ID = Symbol('default');
+
+// Satu "server signaling" memori dengan banyak ID peer (seperti PeerJS: satu ID = satu host, mis. satu per hostGen).
+// - `hostTransport` + `connect()` tanpa ID: ID bawaan; `onConnection` pendaftar terakhir yang menang (host yang
+//   dipulihkan memakai transport yang sama — perilaku Task 9/10).
+// - `listen(id)` → { id, onConnection(cb), onClosing(cb), destroy() }; ID yang masih dipakai → Error 'unavailable-id'.
+//   `destroy()` = tab ditutup: panggil onClosing (seperti pagehide), lepas ID, lalu putus koneksinya.
+// - `connect(id)` → Conn sisi klien; ID tanpa pendengar → Error 'peer-unavailable'.
+// - `dropAll()` memutus semua koneksi (host crash). `ids()` = ID yang sedang didengarkan.
 export function createMemoryNet() {
-  let onConn = null;
+  const listeners = new Map();   // id → { cb, live: Set<shared> }
   const live = new Set();
-  const hostTransport = { onConnection(cb) { onConn = cb; } };
-  function connect() {
-    if (!onConn) throw new Error('Tidak ada host yang mendengarkan');
+  const hostTransport = {
+    onConnection(cb) {
+      const L = listeners.get(DEFAULT_ID);
+      if (L) L.cb = cb; else listeners.set(DEFAULT_ID, { cb, live: new Set() });
+    },
+  };
+
+  function listen(id) {
+    if (listeners.has(id)) throw Object.assign(new Error(`unavailable-id: ${id}`), { type: 'unavailable-id' });
+    const L = { cb: null, live: new Set(), closing: [] };
+    listeners.set(id, L);
+    return {
+      id,
+      onConnection(cb) { L.cb = cb; },
+      onClosing(cb) { L.closing.push(cb); },
+      destroy() {
+        if (listeners.get(id) !== L) return;
+        for (const cb of L.closing) cb();
+        listeners.delete(id);
+        for (const s of [...L.live]) s.conn.close();
+      },
+    };
+  }
+
+  function connect(id = DEFAULT_ID) {
+    const L = listeners.get(id);
+    if (!L?.cb) {
+      if (id === DEFAULT_ID) throw new Error('Tidak ada host yang mendengarkan');
+      throw Object.assign(new Error(`peer-unavailable: ${String(id)}`), { type: 'peer-unavailable' });
+    }
     const a = makeEnd(), b = makeEnd();
     a.peer = b; b.peer = a;
-    const shared = { closed: false, onClosed: () => live.delete(shared) };
+    const shared = { closed: false, onClosed: () => { live.delete(shared); L.live.delete(shared); } };
     const clientConn = wrap(a, shared), hostConn = wrap(b, shared);
     shared.conn = clientConn;
     live.add(shared);
-    onConn(hostConn);
+    L.live.add(shared);
+    L.cb(hostConn);
     return clientConn;
   }
+
   function dropAll() { for (const s of [...live]) s.conn.close(); }
-  return { hostTransport, connect, dropAll };
+  const ids = () => [...listeners.keys()].filter(k => k !== DEFAULT_ID);
+  return { hostTransport, listen, connect, dropAll, ids };
 }

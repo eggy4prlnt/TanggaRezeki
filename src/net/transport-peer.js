@@ -50,12 +50,13 @@ function openPeer(id, relay = false) {
 
 // Jaga sambungan ke server signaling (bukan koneksi data): bila terputus, sambung lagi supaya peer baru tetap bisa
 // menemukan kita. Koneksi data yang sudah ada tidak terpengaruh.
-function keepSignaling(peer) {
+// `beforeDestroy` (opsional) dipanggil di pagehide sebelum Peer dihancurkan.
+function keepSignaling(peer, beforeDestroy) {
   peer.on('disconnected', () => {
     setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 1000);
   });
   peer.on('error', err => console.warn('[peer]', err.type, err.message));
-  const bye = () => peer.destroy(); // lepas ID secepatnya saat tab ditutup/refresh
+  const bye = () => { beforeDestroy?.(); peer.destroy(); }; // lepas ID secepatnya saat tab ditutup/refresh
   globalThis.addEventListener?.('pagehide', bye);
   return () => globalThis.removeEventListener?.('pagehide', bye);
 }
@@ -99,17 +100,22 @@ function wrapConn(dc) {
 
 // Host: daftarkan ID peer host lalu terima koneksi klien (diteruskan setelah DataConnection terbuka).
 // `onRetry(elapsedMs)` (opsional) dipanggil tiap kali ID masih dipakai dan akan dicoba lagi.
-export async function peerHostTransport(code, hostGen = 0, { onRetry } = {}) {
+// `retryUnavailable: false` → 'unavailable-id' langsung gagal (pindah host: ID hostGen baru yang sudah dipakai berarti
+// cadangan lain sudah menjadi host; lebih baik bergabung ke sana).
+// Transport.onClosing(cb): dipanggil saat tab ditutup (pagehide) SEBELUM koneksi diputus, supaya host berhenti dulu
+// dan tidak mengirim STATE/BACKUP yang menganggap kliennya satu per satu putus.
+export async function peerHostTransport(code, hostGen = 0, { onRetry, retryUnavailable = true } = {}) {
   const id = hostPeerId(code, hostGen), start = Date.now();
   let peer;
   for (;;) {
     try { peer = await openPeer(id); break; } catch (err) {
-      if (err?.type !== 'unavailable-id' || Date.now() - start + PEER.idRetryMs > PEER.idGiveUpMs) throw err;
+      if (err?.type !== 'unavailable-id' || !retryUnavailable || Date.now() - start + PEER.idRetryMs > PEER.idGiveUpMs) throw err;
       onRetry?.(Date.now() - start);
       await sleep(PEER.idRetryMs);
     }
   }
-  const unhook = keepSignaling(peer);
+  const closing = [];
+  const unhook = keepSignaling(peer, () => { for (const cb of closing) cb(); });
   let onConn = null;
   const waiting = [];
   peer.on('connection', dc => {
@@ -123,6 +129,7 @@ export async function peerHostTransport(code, hostGen = 0, { onRetry } = {}) {
       onConn = cb;
       while (waiting.length) cb(waiting.shift());
     },
+    onClosing(cb) { closing.push(cb); },
     destroy() { unhook(); peer.destroy(); },
   };
 }

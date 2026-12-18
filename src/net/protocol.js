@@ -1,15 +1,18 @@
 // protocol.js — nama pesan jaringan dan kode room. Semua pesan berupa objek JSON { type, ...data }.
 //
-// Klien → host: HELLO{version,name,avatar,token?,password?}, INTENT{action}, READY{ready}, CHAT{text},
+// Klien → host: HELLO{version,name,avatar,token?,password?,hostGen?}, INTENT{action}, READY{ready}, CHAT{text},
 //               REACT{emoji}, PONG.
-// Host → klien: WELCOME{seat,token,code} (dikirim ulang bila nomor kursi bergeser di lobby),
+// Host → klien: WELCOME{seat,token,code,hostGen} (dikirim ulang bila nomor kursi bergeser di lobby),
 //               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,succession,timerMs,online},
-//               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason}.
+//               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason},
+//               MOVED{hostGen} (host mundur karena ada host dengan hostGen lebih tinggi; klien pindah ke sana).
+// HELLO.hostGen = hostGen tertinggi yang diketahui pengirim; host dengan hostGen lebih rendah langsung mundur (Task 10b).
 import { PEER_PREFIX } from '../config.js';
 
 export const MSG = Object.freeze({
   HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
   WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', BACKUP: 'BACKUP', PING: 'PING', END: 'END',
+  MOVED: 'MOVED',
 });
 
 export const REJECT = Object.freeze({

@@ -1,9 +1,12 @@
-// net-check.js — halaman uji manual PeerJS (Task 10). Satu tab host, satu tab klien; semua pesan dicatat.
+// net-check.js — halaman uji manual PeerJS (Task 10/10b). Satu tab host, satu atau lebih tab klien; semua pesan dicatat.
+// Task 10b: tab klien cadangan bisa menjadi host (become_host → takeOver); tab host yang dimuat ulang memakai
+// resumeHost (coba dulu bergabung ke hostGen+1 sebagai pemain).
 // Status dan log juga tersedia di window.netCheck untuk diperiksa lewat devtools/CDP.
 import { HostSession, STORAGE_KEY } from '../src/net/host.js';
 import { ClientSession } from '../src/net/client.js';
 import { peerHostTransport, peerConnect, peerDisconnect } from '../src/net/transport-peer.js';
 import { newRoomCode } from '../src/net/protocol.js';
+import { takeOver, resumeHost } from '../src/net/migration.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -26,51 +29,41 @@ function button(label, fn) {
 }
 
 const clock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id) };
+// Beberapa tab di satu browser berbagi localStorage: tiap tab memakai awalan kunci sendiri (?ns=…, bawaan
+// 'host' atau nama klien) supaya token/simpanan host tidak tertukar — seperti browser yang berbeda.
+const ns = (params.get('ns') ?? (role === 'host' ? 'host' : params.get('name') ?? 'Ani')) + ':';
 const storage = {
-  get: k => { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); },
-  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
-  remove: k => localStorage.removeItem(k),
+  get: k => { const v = localStorage.getItem(ns + k); return v == null ? null : JSON.parse(v); },
+  set: (k, v) => localStorage.setItem(ns + k, JSON.stringify(v)),
+  remove: k => localStorage.removeItem(ns + k),
 };
 const rand = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 const brief = m => ({ ...m, state: m.state ? `{round:${m.state.round},turn:${m.state.turn},over:${m.state.over}}` : undefined,
   events: m.events?.map(e => e.type) });
 
 window.netCheck = { role, status: '…', lines };
+// retry=false (pindah host): ID hostGen baru yang sudah dipakai = cadangan lain sudah jadi host → gabung ke sana.
+const listen = (code, retry = true) => g => peerHostTransport(code, g, { retryUnavailable: retry,
+  onRetry: ms => log(`host: ID gen ${g} masih dipakai, coba lagi… ${ms} ms`) });
 
-async function runHost() {
-  let saved = storage.get(STORAGE_KEY);
-  const code = params.get('code') ?? saved?.code ?? newRoomCode(rand);
-  if (saved && saved.code !== code) { storage.remove(STORAGE_KEY); saved = null; } // simpanan room lain
-  const hostGen = saved?.hostGen ?? 0;
-  setStatus(`host ${code}: mendaftarkan ID…`);
-  log('host: daftar ID', code, 'gen', hostGen, saved ? '(ada simpanan)' : '(baru)');
-  const t = Date.now();
-  const transport = await peerHostTransport(code, hostGen, { onRetry: ms => log(`host: ID masih dipakai (unavailable-id), coba lagi… ${ms} ms`) });
-  log('host: ID terdaftar', transport.id, `setelah ${Date.now() - t} ms`);
-  let host = HostSession.restore({ transport, storage, clock, rand });
-  if (host) log('host: dipulihkan dari simpanan, seq', host.seq);
-  else host = new HostSession({ transport, storage, clock, rand, code, hostPlayer: { name: 'Host', avatar: '😎' } });
+function wireHost(host, label) {
   window.netCheck.host = host;
-  host.on('lobby', m => log('host LOBBY', m.seats.map(s => `${s.name}${s.online ? '' : '(off)'}`).join(', ')));
-  host.on('state', m => log('host STATE', brief(m)));
-  host.on('chat', m => log('host CHAT', m));
-  host.on('end', m => log('host END', m));
-  setStatus(`host ${code} siap`);
-  log('host siap');
-  button('Tambah bot', () => host.addBot());
-  button('Mulai', () => host.start());
-  button('Lempar dadu (host)', () => host.localIntent({ type: 'ROLL', p: host.hostSeat }));
-  button('Tutup room', () => host.close());
+  window.netCheck.hostGen = host.hostGen;
+  host.on('lobby', m => log(label, 'LOBBY', m.seats.map(s => `${s.name}${s.online ? '' : '(off)'}`).join(', ')));
+  host.on('state', m => log(label, 'STATE', brief(m)));
+  host.on('chat', m => log(label, 'CHAT', m));
+  host.on('end', m => log(label, 'END', m));
+  host.on('superseded', m => { log(label, 'MUNDUR: ada host gen', m.hostGen); setStatus(`host mundur (gen ${m.hostGen} hidup)`); });
+  setStatus(`host ${host.code} gen ${host.hostGen} siap`);
+  log(label, 'siap, gen', host.hostGen, 'kursi', host.hostSeat);
 }
 
-function runClient() {
-  const code = params.get('code');
-  const name = params.get('name') ?? 'Ani';
-  const client = new ClientSession({ connect: ({ code, hostGen }) => peerConnect(code, hostGen), storage, clock });
+function wireClient(client, name) {
   window.netCheck.client = client;
   client.on('status', s => {
+    if (window.netCheck.host && !window.netCheck.host.disposed) return;
     setStatus(`klien ${name}: ${s}`);
-    log('status', s, 'kursi', client.seat);
+    log('status', s, 'kursi', client.seat, 'gen', client.hostGen);
     if (s === 'ended') peerDisconnect();
   });
   client.on('lobby', m => log('LOBBY', m.seats.map(s => `${s.name}${s.online ? '' : '(off)'}`).join(', ')));
@@ -79,6 +72,52 @@ function runClient() {
   client.on('react', m => log('REACT', m));
   client.on('reject', m => log('REJECT', m));
   client.on('end', m => log('END', m));
+}
+
+async function runHost() {
+  let saved = storage.get(STORAGE_KEY);
+  const code = params.get('code') ?? saved?.code ?? newRoomCode(rand);
+  if (saved && saved.code !== code) { storage.remove(STORAGE_KEY); saved = null; } // simpanan room lain
+  button('Tambah bot', () => window.netCheck.host.addBot());
+  button('Mulai', () => window.netCheck.host.start());
+  button('Lempar dadu (host)', () => { const h = window.netCheck.host; h.localIntent({ type: 'ROLL', p: h.hostSeat }); });
+  button('Tutup room', () => window.netCheck.host.close());
+  if (saved) {
+    // Dimuat ulang: coba dulu hostGen+1 sebagai pemain, baru memakai ID lama (resumeHost).
+    log('host: ada simpanan gen', saved.hostGen, '— cek dulu apakah game sudah pindah host');
+    const ctl = resumeHost({ storage, clock, rand, listen: listen(code), connect: ({ code, hostGen }) => peerConnect(code, hostGen),
+      onHost: h => { log('host: tidak ada host baru, dipulihkan dari simpanan, seq', h.seq); wireHost(h, 'host'); },
+      onClient: c => { log('host: game sudah pindah → masuk sebagai pemain, gen', c.hostGen); wireClient(c, 'host-lama'); setStatus(`klien host-lama: ${c.status}`); },
+      onNone: e => { log('host: tidak bisa dilanjutkan', e?.message ?? ''); setStatus('tidak bisa dilanjutkan'); } });
+    window.netCheck.resume = ctl;
+    if (ctl) return;
+    log('host: simpanan tidak layak, buat room baru');
+  }
+  setStatus(`host ${code}: mendaftarkan ID…`);
+  const t = Date.now();
+  const transport = await listen(code)(0);
+  log('host: ID terdaftar', transport.id, `setelah ${Date.now() - t} ms`);
+  wireHost(new HostSession({ transport, storage, clock, rand, code, hostPlayer: { name: 'Host', avatar: '😎' } }), 'host');
+}
+
+function runClient() {
+  const code = params.get('code');
+  const name = params.get('name') ?? 'Ani';
+  const connect = ({ code, hostGen }) => peerConnect(code, hostGen);
+  const client = new ClientSession({ connect, storage, clock });
+  wireClient(client, name);
+  client.on('become_host', ({ snapshot, hostGen, seat }) => {
+    log('PINDAH HOST: kursi', seat, 'menjadi host gen', hostGen, 'dari snapshot seq', snapshot.seq);
+    setStatus(`klien ${name}: menjadi host gen ${hostGen}…`);
+    const t = Date.now();
+    Promise.resolve(takeOver({ snapshot, hostGen, mySeat: seat, listen: listen(code, false), storage, clock, rand, connect, client }))
+      .then(h => {
+        if (!h) return log('ID gen', hostGen, 'sudah dipakai cadangan lain → gabung sebagai pemain');
+        log('host baru: ID terdaftar setelah', Date.now() - t, 'ms');
+        wireHost(h, 'host-baru');
+      },
+        e => { log('ERROR takeOver', e.message); setStatus('gagal menjadi host: ' + e.message); });
+  });
   button('Lempar dadu', () => client.intent({ type: 'ROLL', p: client.seat }));
   button('Chat "halo"', () => client.chat('halo'));
   button('Keluar', () => client.leave());
