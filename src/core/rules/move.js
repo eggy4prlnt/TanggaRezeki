@@ -3,6 +3,7 @@
 import { NASIB, effectValues } from '../cards.js';
 import { MAX_HAND, boardOf, drawCard } from '../state.js';
 import { BAL } from '../balance.js';
+import { onPropertyTile, onKprTile, checkMarried } from './property.js';
 import { rezekiOn, paySalary, gain, pay, addDebt, isPinjolSnake, sogokCost } from './rezeki.js';
 
 export const MAX_DEPTH = 4;      // depth 0..4 → paling banyak 5 petak berantai dalam satu giliran
@@ -70,6 +71,7 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
   const pl = state.players[p], board = boardOf(state), tile = pl.pos;
   if (depth > MAX_DEPTH || tile === state.size) return;
 
+  if (runs('trap')) checkMarried(state, p, ev);
   if (runs('trap')) paySalary(state, p, ev); // tiba di petak baru: gaji bila fase baru (Rezeki mati: tidak ada efek)
 
   if (runs('trap')) {
@@ -127,8 +129,12 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
   }
 
   if (runs('tile')) {
-    // [SISIP Task 6 — properti/KPR] Properti kosong: pause(state, { kind: 'buy_prop', p, tile, price }, { step: 'senggol', p, depth });
-    //   milik orang lain: bayar sewa (event rent). Petak KPR: pause(... kind: 'buy_house' ...).
+    // Properti kosong → tawaran beli; milik orang lain → sewa; KPR → tawaran rumah. Setelah keputusan lanjut ke senggol.
+    const then = { step: 'senggol', p, depth };
+    const prop = onPropertyTile(state, p, tile, ev, then);
+    if (prop === PAUSED) return PAUSED;
+    if (prop === 'moved') return; // mundur karena kurang bayar sewa: petak baru tidak diresolusi, senggol dilewati
+    if (onKprTile(state, p, tile, ev, then) === PAUSED) return PAUSED;
   }
 
   if (runs('senggol')) senggol(state, p, ev);

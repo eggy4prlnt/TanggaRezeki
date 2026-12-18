@@ -3,8 +3,9 @@
 import { RuleError, turnPending } from './state.js';
 import { BAL } from './balance.js';
 import { playCard, resolveDefense } from './rules/jurus.js';
-import { PAUSED, gainCard, rollAndMove, resolveTile, reachEnd } from './rules/move.js';
+import { PAUSED, gainCard, rollAndMove, resolveTile } from './rules/move.js';
 import { pay, tickDebt } from './rules/rezeki.js';
+import { retireOrReject } from './rules/retire.js';
 
 export { RuleError };
 
@@ -36,13 +37,27 @@ const HANDLERS = {
 };
 
 // Keputusan pemain pada pending yang menjeda resolveTile. Tiap handler: (s, pend, yes, rand, ev) → langkah
-// lanjutan (data `then`) yang dilanjutkan lewat resume. Task 6 menambah buy_prop/buy_house di sini.
+// lanjutan (data `then`) yang dilanjutkan lewat resume. 
 const DECISIONS = {
   buy_card(s, pend, yes, rand, ev) {
     if (!yes) return pend.then;
     ev.push({ type: 'buy', p: pend.p, what: 'card', price: pend.price });
     pay(s, pend.p, pend.price, 'kartu', ev);
     gainCard(s, pend.p, 'beli', rand, ev);
+    return pend.then;
+  },
+  buy_prop(s, pend, yes, rand, ev) {
+    if (!yes) return pend.then;
+    ev.push({ type: 'buy', p: pend.p, what: 'prop', tile: pend.tile, price: pend.price });
+    pay(s, pend.p, pend.price, 'properti', ev);
+    s.owners[pend.tile] = pend.p;
+    return pend.then;
+  },
+  buy_house(s, pend, yes, rand, ev) {
+    if (!yes) return pend.then;
+    ev.push({ type: 'buy', p: pend.p, what: 'house', price: pend.price });
+    pay(s, pend.p, pend.price, 'rumah', ev);
+    s.players[pend.p].house = true;
     return pend.then;
   },
   sogok(s, pend, yes, rand, ev) {
@@ -85,7 +100,7 @@ export function resume(s, then, rand, ev) {
 function afterResolve(s, p, result, rand, ev) {
   if (result === PAUSED) return;
   if (s.players[p].pos === s.size) {
-    reachEnd(s, p, ev);
+    retireOrReject(s, p, rand, ev);
     if (s.over) return;
   }
   nextTurn(s, ev, rand);
