@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { apply } from '../src/core/engine.js';
 import { canRetire } from '../src/core/rules/retire.js';
+import { getBoard } from '../src/core/boards.js';
 import { BAL } from '../src/core/balance.js';
 import { seqRand as seqExact, game, types, ofType } from './helpers.mjs';
 
@@ -49,7 +50,27 @@ test('retire lengkap rejected with missing list, accepted when complete', () => 
   assert.ok(r.state.over);
 });
 
-test('rejected piece is not resolved at the destination (tile 66 area)', () => {
+test('rejected piece is not resolved at the destination', () => {
   const r = apply(G('ringan'), ROLL(0), seqRand([1]));
-  assert.ok(!types(r.events).includes('snake') && !types(r.events).includes('ladder'));
+  const i = types(r.events).indexOf('retire_reject');
+  assert.deepEqual(types(r.events).slice(i), ['retire_reject', 'move', 'married', 'turn']);
+});
+
+// Ruling R7 di papan 200: fase sebelum Pensiun ('Punya Cucu') berbeda dari Nikah.
+test('R7: reject goes to Nikah start, marries, clears seenPhases from Nikah on (board 200)', () => {
+  const b = getBoard(200), nikah = b.phases.find(x => x.name === 'Nikah & Keluarga');
+  const seen = b.phases.map(x => x.id);
+  const s = game({ boardOverride: b, size: 200, settings: { retire: 'ringan', rezeki: 'sedang', size: 200 },
+    players: [{ pos: 198, seenPhases: seen, coins: 5 }, {}] });
+  const r = apply(s, ROLL(0), seqRand([1]));
+  const pl = r.state.players[0];
+  assert.deepEqual(ofType(r.events, 'retire_reject')[0], { type: 'retire_reject', p: 0, from: 200, to: nikah.from, missing: ['nikah'] });
+  assert.equal(pl.pos, nikah.from); assert.equal(pl.married, true);
+  assert.deepEqual(pl.seenPhases, seen.slice(0, seen.indexOf('nikah')));
+  assert.equal(pl.coins, 5); // tidak ada gaji saat ditolak
+  // masuk fase sesudahnya lagi: gaji cair
+  const s2 = structuredClone(r.state); s2.turn = 0; s2.pending = { kind: 'turn', p: 0, cardUsed: false, then: null };
+  s2.players[0].pos = nikah.from + 5; s2.players[0].seenPhases = seen.slice(0, seen.indexOf('nikah'));
+  const r2 = apply(s2, ROLL(0), seqRand([0, 0, 0]));
+  assert.ok(ofType(r2.events, 'coins').some(e => e.reason === 'gaji'));
 });

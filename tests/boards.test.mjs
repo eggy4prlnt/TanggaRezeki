@@ -30,3 +30,8 @@ test('koordinat zig-zag', () => {
   assert.deepEqual(tileCoord(b, b.cols + 1), { col: b.cols - 1, row: 1 });
   assert.equal(phaseOf(b, 150).name, 'Pensiun');
 });
+
+for (const size of [100, 150, 200]) test(`board ${size} has a KPR tile in Nikah & Keluarga`, () => {
+  const b = getBoard(size), ph = b.phases.find(x => x.name === 'Nikah & Keluarga');
+  assert.ok(b.kpr.some(t => t >= ph.from && t <= ph.to));
+});

@@ -37,7 +37,7 @@ const HANDLERS = {
 };
 
 // Keputusan pemain pada pending yang menjeda resolveTile. Tiap handler: (s, pend, yes, rand, ev) → langkah
-// lanjutan (data `then`) yang dilanjutkan lewat resume. 
+// lanjutan (data `then`) yang dilanjutkan lewat resume.
 const DECISIONS = {
   buy_card(s, pend, yes, rand, ev) {
     if (!yes) return pend.then;
