@@ -1,6 +1,6 @@
 // state.js — bentuk GameState (JSON murni), pembuatan game, dan utilitas bersama aturan inti.
 // Aturan: state tidak pernah memuat fungsi, kelas, Map/Set, atau nilai undefined yang bermakna.
-import { getBoard } from './boards.js';
+import { getBoard, phaseOf } from './boards.js';
 import { buildDeck } from './cards.js';
 import { BAL } from './balance.js';
 import { normalize } from './settings.js';
@@ -56,6 +56,8 @@ export function createGame(settingsIn, seats, rand) {
     deck: shuffle(buildDeck(settings.intensity), rand), discard: [], traps: {}, owners: {},
     pending: turnPending(0), over: false, result: null,
   };
+  // Fase awal sudah "dimasuki": gaji hanya untuk fase yang benar-benar dimasuki.
+  if (settings.rezeki) for (const p of state.players) p.seenPhases.push(phaseOf(getBoard(state.size), 1).id);
   for (const p of state.players) {
     const c = drawCard(state, rand);
     if (c) p.cards.push(c);

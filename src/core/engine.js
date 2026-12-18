@@ -4,6 +4,7 @@ import { RuleError, turnPending } from './state.js';
 import { BAL } from './balance.js';
 import { playCard, resolveDefense } from './rules/jurus.js';
 import { PAUSED, gainCard, rollAndMove, resolveTile, reachEnd } from './rules/move.js';
+import { pay, tickDebt } from './rules/rezeki.js';
 
 export { RuleError };
 
@@ -22,12 +23,40 @@ const HANDLERS = {
     expectPending(s, a, 'defend');
     resolveDefense(s, a, rand, ev);
   },
-  // Dari host: waktu tangkis habis = tanpa tangkisan. (Pending lain ditangani Task 7.)
+  DECIDE(s, a, rand, ev) {
+    if (!DECISIONS[s.pending?.kind]) throw new RuleError(s.pending ? 'bad_action' : 'not_your_turn');
+    decide(s, a, !!a.yes, rand, ev);
+  },
+  // Dari host: waktu habis. Tangkis = tanpa tangkisan; keputusan beli/sogok = tidak. (Pending lain ditangani Task 7.)
   TIMEOUT(s, a, rand, ev) {
+    if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
     expectPending(s, a, 'defend');
     resolveDefense(s, { ...a, card: null }, rand, ev);
   },
 };
+
+// Keputusan pemain pada pending yang menjeda resolveTile. Tiap handler: (s, pend, yes, rand, ev) → langkah
+// lanjutan (data `then`) yang dilanjutkan lewat resume. Task 6 menambah buy_prop/buy_house di sini.
+const DECISIONS = {
+  buy_card(s, pend, yes, rand, ev) {
+    if (!yes) return pend.then;
+    ev.push({ type: 'buy', p: pend.p, what: 'card', price: pend.price });
+    pay(s, pend.p, pend.price, 'kartu', ev);
+    gainCard(s, pend.p, 'beli', rand, ev);
+    return pend.then;
+  },
+  sogok(s, pend, yes, rand, ev) {
+    if (!yes) return pend.then; // snakeFall: ular tetap menjatuhkan
+    pay(s, pend.p, pend.cost, 'sogok', ev);
+    ev.push({ type: 'sogok', p: pend.p, tile: pend.tile, cost: pend.cost });
+    return { step: 'jurus', p: pend.p, depth: pend.then.depth }; // tetap di kepala ular; sisa rantai lanjut
+  },
+};
+
+function decide(s, a, yes, rand, ev) {
+  const pend = expectPending(s, a, s.pending?.kind);
+  resume(s, DECISIONS[pend.kind](s, pend, yes, rand, ev), rand, ev);
+}
 
 export function apply(state, action, rand) {
   if (state.over) throw new RuleError('game_over');
@@ -76,6 +105,7 @@ export function nextTurn(s, ev, rand) {
   s.turn = i;
   s.pending = turnPending(i);
   ev.push({ type: 'turn', p: i });
+  tickDebt(s, i, ev);
   catchUp(s, i, rand, ev);
 }
 

@@ -2,6 +2,8 @@
 // dan menambah event ke `ev` sesuai urutan animasi.
 import { NASIB, effectValues } from '../cards.js';
 import { MAX_HAND, boardOf, drawCard } from '../state.js';
+import { BAL } from '../balance.js';
+import { rezekiOn, paySalary, gain, pay, addDebt, isPinjolSnake, sogokCost } from './rezeki.js';
 
 export const MAX_DEPTH = 4;      // depth 0..4 → paling banyak 5 petak berantai dalam satu giliran
 export const PAUSED = 'paused';  // resolveTile berhenti menunggu keputusan pemain (pending sudah diisi)
@@ -68,6 +70,8 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
   const pl = state.players[p], board = boardOf(state), tile = pl.pos;
   if (depth > MAX_DEPTH || tile === state.size) return;
 
+  if (runs('trap')) paySalary(state, p, ev); // tiba di petak baru: gaji bila fase baru (Rezeki mati: tidak ada efek)
+
   if (runs('trap')) {
     const owner = state.traps[tile];
     if (owner != null && owner !== p) {
@@ -75,7 +79,7 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
       const to = Math.max(1, tile - effectValues(state.settings.intensity).pinjol);
       ev.push({ type: 'trap', p, tile, from: tile, to });
       pl.pos = to;
-      // [SISIP Task 5] Rezeki menyala: kena Pinjol juga menambah utang (BAL.pinjolDebt).
+      addDebt(state, p, BAL.pinjolDebt); // Rezeki menyala: kena Pinjol juga menambah utang
       return resolveTile(state, p, rand, ev, depth + 1);
     }
   }
@@ -92,29 +96,34 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
 
   const sn = board.snakes.find(s => s.from === tile);
   if (sn && runs('snake')) {
-    // [SISIP Task 5 — keputusan SOGOK] Rezeki menyala dan koin cukup:
-    //   return pause(state, { kind: 'sogok', p, tile, cost }, { step: 'snakeFall', p, depth });
-    //   DECIDE ya → bayar, event sogok, lanjut resolveTile(..., depth, 'jurus'); tidak → resume dari then (snakeFall).
+    // Rezeki menyala dan koin cukup: tawarkan sogok. DECIDE ya → tetap di kepala ular, lanjut dari 'jurus';
+    // tidak/TIMEOUT → lanjut dari `then` (snakeFall). Lihat engine.decide.
+    const cost = sogokCost(sn.from, sn.to);
+    if (rezekiOn(state) && pl.coins >= cost) {
+      return pause(state, { kind: 'sogok', p, tile, cost }, { step: 'snakeFall', p, depth });
+    }
   }
   if (sn && runs('snakeFall')) {
     ev.push({ type: 'snake', p, from: tile, to: sn.to });
     pl.stats.snakes++;
     pl.pos = sn.to;
     gainCard(state, p, 'hiburan', rand, ev);
-    // [SISIP Task 5] Rezeki menyala: ular Pinjol juga menambah utang.
+    if (isPinjolSnake(sn)) addDebt(state, p, BAL.pinjolDebt);
     return resolveTile(state, p, rand, ev, depth + 1);
   }
 
   if (runs('jurus') && board.jurus.includes(tile)) {
-    // [SISIP Task 5 — keputusan BELI KARTU] Rezeki menyala: kartu tidak gratis.
-    //   return pause(state, { kind: 'buy_card', p, price }, { step: 'nasib', p, depth });
-    //   (petak Jurus dan Nasib tidak pernah sama, jadi lanjut dari 'nasib' = lanjut ke senggol.)
-    gainCard(state, p, 'jurus', rand, ev);
+    // Rezeki menyala: kartu tidak gratis. Tawaran hanya bila koin cukup, tangan belum penuh, dan masih ada kartu.
+    // (Petak Jurus dan Nasib tidak pernah sama, jadi lanjut dari 'nasib' = lanjut ke senggol.)
+    if (!rezekiOn(state)) gainCard(state, p, 'jurus', rand, ev);
+    else if (pl.coins >= BAL.cardPrice && pl.cards.length < MAX_HAND && (state.deck.length || state.discard.length)) {
+      return pause(state, { kind: 'buy_card', p, price: BAL.cardPrice }, { step: 'nasib', p, depth });
+    }
   }
 
   if (runs('nasib') && board.nasib.includes(tile)) {
-    applyNasib(state, p, rand, ev);
-    if (pl.pos !== tile) return resolveTile(state, p, rand, ev, depth + 1);
+    const moved = applyNasib(state, p, rand, ev);
+    if (moved) return resolveTile(state, p, rand, ev, depth + 1);
   }
 
   if (runs('tile')) {
@@ -125,7 +134,8 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
   if (runs('senggol')) senggol(state, p, ev);
 }
 
-// Kartu Nasib acak, lempar dadu, terapkan baris yang cocok.
+// Kartu Nasib acak, lempar dadu, terapkan baris yang cocok. Mengembalikan true bila bidak pindah karena
+// `move` (petak baru harus diresolusi); mundur karena kekurangan koin tidak dihitung.
 export function applyNasib(state, p, rand, ev) {
   const pl = state.players[p];
   const card = NASIB[rand(NASIB.length)];
@@ -134,9 +144,13 @@ export function applyNasib(state, p, rand, ev) {
   ev.push({ type: 'nasib', p, title: card.title, roll, text });
   for (let i = 0; i < (fx.card || 0); i++) gainCard(state, p, 'nasib', rand, ev);
   if (fx.skip) pl.skip += fx.skip;
-  // [SISIP Task 5] fx.coins diterapkan hanya saat Rezeki menyala (event coins).
+  const start = pl.pos;
   if (fx.move > 0) stepForward(state, p, fx.move, ev);
   if (fx.move < 0) stepBack(state, p, -fx.move, ev);
+  const moved = pl.pos !== start;
+  if (fx.coins > 0) gain(state, p, fx.coins, 'nasib', ev);
+  if (fx.coins < 0) pay(state, p, -fx.coins, 'nasib', ev);
+  return moved;
 }
 
 // Mendarat di petak yang sudah ditempati → bidak lama mundur 2 (tidak berlaku di petak 1). Tidak berantai.
