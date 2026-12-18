@@ -53,14 +53,15 @@ test('rezeki off: all coin effects ignored', () => {
 });
 
 test('salary once per phase per generation', () => {
-  const s0 = R({ settings: { rezeki: 'sedikit' }, players: [{ pos: 1 }, {}] });
+  const s0 = R({ settings: { rezeki: 'banyak' }, players: [{ pos: 1 }, {}] });
   const start = s0.players[0].coins;
   // 1 + 3 = tangga 4 -> 25 (sekolah): +15
   let r = apply(s0, ROLL(0), seqRand([2]));
   assert.equal(r.state.players[0].pos, 25);
   assert.equal(r.state.players[0].coins, start + BAL.salary);
   assert.deepEqual(ofType(r.events, 'coins'), [{ type: 'coins', p: 0, delta: BAL.salary, reason: 'gaji' }]);
-  // turun lewat ular 26 -> 6 (koin 35 >= 30? sedikit=20+15=35 -> tawaran sogok; tolak)
+  // turun lewat ular 26 -> 6 (koin banyak + gaji >= biaya sogok -> tawaran sogok; tolak)
+  assert.ok(r.state.players[0].coins >= BAL.sogokBase + BAL.sogokPerTile * 20);
   let s = r.state; s.turn = 0; s.pending = { kind: 'turn', p: 0, cardUsed: false, then: null };
   r = apply(s, ROLL(0), seqRand([0]));
   assert.equal(r.state.pending.kind, 'sogok');
@@ -108,9 +109,8 @@ test('decision guards', () => {
 });
 
 test('snake offers sogok', () => {
-  const cost = BAL.sogokBase + BAL.sogokPerTile * 20;
-  assert.equal(cost, 30);
-  let r = apply(R({ players: [{ pos: 24 }, {}] }), ROLL(0), seqRand([1]));
+  const cost = BAL.sogokBase + BAL.sogokPerTile * 20, coins = cost + 10;
+  let r = apply(R({ players: [{ pos: 24, coins }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'sogok');
   assert.equal(r.state.pending.cost, cost);
   assert.equal(r.state.pending.tile, 26);
@@ -118,7 +118,7 @@ test('snake offers sogok', () => {
   assert.ok(!types(r.events).includes('snake'));
   const yes = apply(r.state, DECIDE(0, true), seqRand([]));
   assert.equal(yes.state.players[0].pos, 26);
-  assert.equal(yes.state.players[0].coins, 40 - cost);
+  assert.equal(yes.state.players[0].coins, coins - cost);
   assert.deepEqual(ofType(yes.events, 'sogok'), [{ type: 'sogok', p: 0, tile: 26, cost }]);
   assert.ok(!types(yes.events).includes('snake'));
   assert.equal(yes.state.players[0].stats.snakes, 0);
@@ -126,7 +126,7 @@ test('snake offers sogok', () => {
   for (const act of [DECIDE(0, false), TIMEOUT(0)]) {
     const no = apply(r.state, act, seqRand([]));
     assert.equal(no.state.players[0].pos, 6);
-    assert.equal(no.state.players[0].coins, 40);
+    assert.equal(no.state.players[0].coins, coins);
     assert.equal(no.state.players[0].stats.snakes, 1);
     assert.equal(no.state.players[0].cards.length, 1); // kartu hiburan
     assert.equal(no.state.turn, 1);
@@ -139,7 +139,7 @@ test('snake offers sogok', () => {
 
 test('declining sogok continues the tile chain', () => {
   // ular 54 -> 33, petak 33 bukan khusus; pakai ular 30 -> 10: lanjut ke tile 10 (tanpa efek) lalu giliran berikutnya
-  const r = apply(R({ players: [{ pos: 28 }, {}] }), ROLL(0), seqRand([1]));
+  const r = apply(R({ players: [{ pos: 28, coins: 100 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'sogok');
   const no = apply(r.state, DECIDE(0, false), seqRand([]));
   assert.equal(no.state.players[0].pos, 10);
@@ -147,7 +147,7 @@ test('declining sogok continues the tile chain', () => {
 });
 
 test('pinjol adds debt', () => {
-  // ular Kena Pinjol 88 -> 68, koin 10 (< biaya sogok 30)
+  // ular Kena Pinjol 88 -> 68, koin 10 (< biaya sogok)
   let r = apply(R({ players: [{ pos: 86, coins: 10 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.players[0].pos, 68);
   assert.equal(r.state.players[0].debt, BAL.pinjolDebt);
@@ -240,7 +240,7 @@ test('nasib shortfall does not trigger a new tile', () => {
 });
 
 test('continuation survives JSON', () => {
-  const r = apply(R({ players: [{ pos: 24 }, {}] }), ROLL(0), seqRand([1]));
+  const r = apply(R({ players: [{ pos: 24, coins: 100 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'sogok');
   for (const yes of [true, false]) {
     const a = apply(r.state, DECIDE(0, yes), seqRand([]));
@@ -248,4 +248,21 @@ test('continuation survives JSON', () => {
     assert.deepEqual(b, a);
   }
   assert.deepEqual(JSON.parse(JSON.stringify(r.state)), r.state);
+});
+
+// Rezeki mati: kartu Nasib yang semua hasilnya hanya koin (atau kosong) tidak ikut diundi.
+test('Rezeki mati: kartu Nasib khusus koin dilewati', () => {
+  const live = NASIB.filter(c => c.rows.some(([, , , fx]) => fx.move || fx.card || fx.skip));
+  assert.ok(live.length < NASIB.length);
+  const titles = new Set();
+  for (let k = 0; k < live.length; k++) {
+    // dadu 3 (8→11 Nasib), kartu ke-k dari kumpulan yang berlaku, dadu nasib 1
+    const r = apply(game({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, k, 0, 0, 0, 0, 0]));
+    titles.add(ofType(r.events, 'nasib')[0].title);
+  }
+  assert.deepEqual([...titles].sort(), live.map(c => c.title).sort());
+  // Rezeki menyala: semua kartu tetap bisa keluar
+  const last = NASIB.length - 1;
+  const r = apply(R({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, last, 0, 0, 0, 0, 0]));
+  assert.equal(ofType(r.events, 'nasib')[0].title, NASIB[last].title);
 });

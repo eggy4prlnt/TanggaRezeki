@@ -1,6 +1,6 @@
 // rules/move.js — dadu, langkah, dan efek petak. Semua fungsi memutasi `state` (salinan milik engine)
 // dan menambah event ke `ev` sesuai urutan animasi.
-import { NASIB, effectValues } from '../cards.js';
+import { NASIB, NASIB_NO_REZEKI, effectValues } from '../cards.js';
 import { MAX_HAND, boardOf, drawCard } from '../state.js';
 import { BAL } from '../balance.js';
 import { onPropertyTile, onKprTile, checkMarried } from './property.js';
@@ -145,7 +145,8 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
 // `move` (petak baru harus diresolusi); mundur karena kekurangan koin tidak dihitung.
 export function applyNasib(state, p, rand, ev) {
   const pl = state.players[p];
-  const card = NASIB[rand(NASIB.length)];
+  const pool = rezekiOn(state) ? NASIB : NASIB_NO_REZEKI;
+  const card = pool[rand(pool.length)];
   const roll = rand(6) + 1;
   const [, , text, fx] = card.rows.find(([lo, hi]) => roll >= lo && roll <= hi);
   ev.push({ type: 'nasib', p, title: card.title, roll, text });

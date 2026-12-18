@@ -43,10 +43,10 @@ test('canRetire lists what is missing (lengkap)', () => {
 });
 
 test('retire lengkap rejected with missing list, accepted when complete', () => {
-  let r = apply(G('lengkap', { married: true, coins: 50, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
+  let r = apply(G('lengkap', { married: true, coins: BAL.savingsMin - 1, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
   assert.deepEqual(ofType(r.events, 'retire_reject')[0].missing, ['rumah', 'tabungan']);
   assert.equal(r.state.players[0].pos, 66);
-  r = apply(G('lengkap', { married: true, house: true, coins: 100, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
+  r = apply(G('lengkap', { married: true, house: true, coins: BAL.savingsMin, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
   assert.ok(r.state.over);
 });
 

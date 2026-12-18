@@ -14,10 +14,10 @@ for (const size of [100, 150, 200]) test(`board ${size} valid`, () => {
   assert.ok(b.ladders.length >= Math.round(size * 0.07) && b.snakes.length >= Math.round(size * 0.09));
   assert.ok(b.kpr.length >= 3 && b.properties.length >= Math.round(size * 0.08));
 });
-test('100 sama dengan preview', () => {
+// Fase papan 100 sama dengan preview; tata letak ular/tangga disetel ulang di Task 8 (Ruling R2).
+test('100: fase sama dengan preview', () => {
   const b = getBoard(100);
   assert.deepEqual(b.phases.map(p => p.name), ['Bayi & Balita','Sekolah','Kuliah','Kerja','Nikah & Keluarga','Pensiun']);
-  assert.deepEqual(b.ladders.map(l => [l.from, l.to]), [[4,25],[13,32],[21,42],[36,57],[50,71],[63,82],[69,91]]);
 });
 test('fase tambahan', () => {
   assert.deepEqual(getBoard(150).phases.map(p => p.name), ['Bayi & Balita','Sekolah','Remaja','Kuliah','Merantau','Kerja','Nikah & Keluarga','Pensiun']);

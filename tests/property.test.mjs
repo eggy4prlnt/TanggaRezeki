@@ -79,7 +79,7 @@ test('KPR tile offers buy_house with coins >= 80; buying sets house', () => {
 });
 
 test('KPR: no offer when poor or already has house; decline/timeout keeps no house', () => {
-  let r = apply(P({ players: [{ pos: 49, coins: 79 }, {}] }), ROLL(0), seqRand([1]));
+  let r = apply(P({ players: [{ pos: 49, coins: BAL.housePrice - 1 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'turn');
   r = apply(P({ players: [{ pos: 49, coins: 200, house: true }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'turn');

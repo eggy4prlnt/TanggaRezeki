@@ -49,6 +49,7 @@ const LAD = {
   katering:   ['Orderan Katering Hajatan', 'Pak Lurah pesan nasi kotak seribu.'],
   cucuLahir:  ['Cucu Pertama Lahir', 'Kamu dipanggil Kakek atau Nenek, dunia indah.'],
   cucuMengaji:['Cucu Khatam Ngaji', 'Tetangga ikut bangga, nasi kuning dibagi-bagi.'],
+  umrah:      ['Tabungan Umrah Cukup', 'Berangkat bareng rombongan pengajian, oleh-olehnya kurma sekoper.'],
 };
 const SNK = {
   nyontek:    ['Ketahuan Nyontek', 'Dipanggil ke ruang BK. Orang tua ikut dipanggil.'],
@@ -88,9 +89,10 @@ const LAYOUT = {
   100: {
     cols: 10, rows: 10,
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['kuliah', 31, 45], ['kerja', 46, 65], ['nikah', 66, 85], ['pensiun', 86, 100]],
-    ladders: [[4,25,'imunisasi'],[13,32,'lomba17'],[21,42,'snbp'],[36,57,'ordal'],[50,71,'viral'],[63,82,'cpns'],[69,91,'arisan']],
-    snakes: [[26,6,'nyontek'],[30,10,'hujan'],[43,23,'skripsi'],[54,33,'phk'],[64,46,'bodong'],[74,55,'judol'],[88,68,'pinjol'],[95,75,'tilang'],[97,77,'asamUrat']],
-    jurus: [7, 15, 27, 34, 48, 59, 67, 76, 85, 94],
+    // Disetel Task 8 (preset Kilat): ular lebih pendek, tidak ada ular di petak 93–99, petak Jurus 6.
+    ladders: [[4,25,'imunisasi'],[9,30,'bayiNgomong'],[21,44,'snbp'],[28,47,'lomba17'],[36,58,'ordal'],[50,72,'viral'],[62,83,'cpns'],[69,90,'arisan'],[79,95,'mertua']],
+    snakes: [[26,12,'nyontek'],[33,20,'hujan'],[43,29,'skripsi'],[54,41,'phk'],[64,51,'bodong'],[74,61,'judol'],[81,68,'pinjol'],[87,76,'tilang'],[92,78,'asamUrat']],
+    jurus: [7, 27, 48, 67, 85, 94],
     nasib: [11, 19, 31, 40, 52, 65, 80, 89],
     kpr: { kerja: 2, nikah: 1 },
     props: { kuliah: 2, kerja: 3, nikah: 2, pensiun: 1 },
@@ -99,16 +101,19 @@ const LAYOUT = {
     cols: 15, rows: 10,
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['remaja', 31, 45], ['kuliah', 46, 62], ['merantau', 63, 78], ['kerja', 79, 102], ['nikah', 103, 125], ['pensiun', 126, 150]],
     ladders: [[5,24,'bayiNgomong'],[18,38,'cerdasCermat'],[22,41,'lomba17'],[34,55,'osis'],[49,70,'sidang'],[58,80,'magang'],[66,88,'kosMurah'],[72,93,'sedaerah'],[84,108,'naikJabatan'],[95,118,'bonus'],[106,128,'mertua'],[115,137,'rapor'],[130,145,'jht']],
-    snakes: [[28,9,'lupaPR'],[40,20,'warnet'],[44,27,'gebetan'],[52,36,'dosenKiller'],[60,42,'laptop'],[69,50,'busTerakhir'],[77,57,'calo'],[91,68,'bosMarah'],[99,79,'lembur'],[110,90,'cicilan'],[120,100,'listrik'],[126,104,'obat'],[135,112,'telepon'],[141,123,'kolesterol'],[147,131,'kamarMandi'],[148,129,'pinAtm']],
+    snakes: [[28,9,'lupaPR'],[40,20,'warnet'],[44,27,'gebetan'],[52,36,'dosenKiller'],[60,42,'laptop'],[69,50,'busTerakhir'],[77,57,'calo'],[91,68,'bosMarah'],[99,79,'lembur'],[110,90,'cicilan'],[120,100,'listrik'],[124,104,'obat'],[135,112,'telepon'],[141,123,'kolesterol'],[147,131,'kamarMandi']],
     kpr: { kerja: 2, nikah: 2 },
     props: { kuliah: 2, merantau: 2, kerja: 3, nikah: 3, pensiun: 2 },
   },
   200: {
     cols: 20, rows: 10,
     phases: [['bayi', 1, 14], ['sekolah', 15, 30], ['remaja', 31, 45], ['kuliah', 46, 60], ['merantau', 61, 76], ['kerja', 77, 100], ['usaha', 101, 122], ['nikah', 123, 146], ['cucu', 147, 170], ['pensiun', 171, 200]],
-    ladders: [[5,24,'bayiNgomong'],[17,39,'cerdasCermat'],[33,56,'osis'],[49,72,'sidang'],[57,78,'magang'],[65,90,'kosMurah'],[73,96,'sedaerah'],[82,110,'naikJabatan'],[94,118,'bonus'],[105,127,'warungMaps'],[114,140,'katering'],[125,150,'mertua'],[136,158,'rapor'],[149,172,'cucuLahir'],[160,183,'cucuMengaji'],[176,195,'jht']],
-    snakes: [[28,9,'lupaPR'],[40,20,'warnet'],[44,27,'gebetan'],[52,35,'dosenKiller'],[59,41,'laptop'],[68,50,'busTerakhir'],[75,55,'calo'],[88,67,'bosMarah'],[99,79,'lembur'],[108,85,'warungSepi'],[119,102,'pungli'],[128,107,'cicilan'],[134,112,'listrik'],[144,121,'mertuaNginap'],[152,130,'cucuMal'],[165,142,'jagaCucu'],[174,153,'obat'],[185,163,'telepon'],[192,170,'kolesterol'],[197,178,'kamarMandi']],
-    kpr: { kerja: 2, nikah: 2 },
+    // Disetel Task 8 (preset Seumur Hidup, 2 generasi): tangga panjang tiap ±8 petak, ular pendek (±11),
+    // petak Jurus separuh, KPR banyak supaya syarat rumah bisa dikejar.
+    ladders: [[3,24,'bayiNgomong'],[7,31,'imunisasi'],[12,40,'lomba17'],[18,44,'cerdasCermat'],[26,52,'snbp'],[34,60,'osis'],[39,66,'viral'],[47,75,'sidang'],[55,83,'magang'],[63,91,'kosMurah'],[71,99,'sedaerah'],[79,108,'naikJabatan'],[87,116,'ordal'],[95,124,'bonus'],[103,132,'warungMaps'],[111,140,'katering'],[119,148,'arisan'],[127,156,'mertua'],[135,164,'rapor'],[143,172,'cpns'],[151,180,'cucuLahir'],[159,187,'cucuMengaji'],[167,193,'umrah'],[175,197,'jht']],
+    snakes: [[28,17,'lupaPR'],[37,27,'warnet'],[49,38,'dosenKiller'],[58,45,'laptop'],[68,57,'busTerakhir'],[78,65,'bosMarah'],[89,76,'lembur'],[98,86,'judol'],[106,96,'warungSepi'],[118,107,'pungli'],[129,117,'cicilan'],[137,126,'listrik'],[146,134,'mertuaNginap'],[154,142,'cucuMal'],[163,152,'jagaCucu'],[170,160,'obat'],[178,168,'telepon'],[185,174,'kolesterol']],
+    jurusN: 10,
+    kpr: { kerja: 3, usaha: 3, nikah: 4 },
     props: { kuliah: 2, merantau: 2, kerja: 3, usaha: 3, nikah: 2, cucu: 2, pensiun: 2 },
   },
 };
@@ -142,9 +147,9 @@ function build(size) {
   const jurus = L.jurus ?? [];
   const nasib = L.nasib ?? [];
   jurus.forEach(t => taken.add(t)); nasib.forEach(t => taken.add(t));
-  if (!L.jurus) { // ±1 Jurus per 10 petak, ±1 Nasib per 12 petak
-    jurus.push(...spread(taken, 2, size - 1, Math.floor(size / 10)));
-    nasib.push(...spread(taken, 2, size - 1, Math.floor(size / 12)));
+  if (!L.jurus) { // bawaan ±1 Jurus per 10 petak, ±1 Nasib per 12 petak; jurusN/nasibN menimpa jumlahnya
+    jurus.push(...spread(taken, 2, size - 1, L.jurusN ?? Math.floor(size / 10)));
+    nasib.push(...spread(taken, 2, size - 1, L.nasibN ?? Math.floor(size / 12)));
     jurus.sort((a, b) => a - b); nasib.sort((a, b) => a - b);
   }
 

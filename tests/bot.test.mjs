@@ -1,0 +1,80 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { makeRand } from '../sim/rng.mjs';
+import { playGame } from '../sim/play.mjs';
+import { RuleError } from '../src/core/state.js';
+import { buildDeck } from '../src/core/cards.js';
+import { PRESETS } from '../src/core/settings.js';
+import { chooseAction } from '../src/core/bot.js';
+import { game } from './helpers.mjs';
+
+const GAMES = 200;
+for (const preset of ['kilat', 'normal', 'seumur']) for (const n of [2, 6, 10]) {
+  test(`bot: ${preset} × ${n} pemain × ${GAMES} game selesai tanpa pelanggaran`, () => {
+    const totalCards = buildDeck(PRESETS[preset].intensity).length;
+    for (let g = 0; g < GAMES; g++) {
+      const seed = 1000 * n + g + (preset === 'kilat' ? 0 : preset === 'normal' ? 1e6 : 2e6);
+      const check = st => {
+        const cards = st.deck.length + st.discard.length + st.players.reduce((a, q) => a + q.cards.length, 0);
+        assert.equal(cards, totalCards, `jumlah kartu berubah (seed ${seed})`);
+        for (const q of st.players) {
+          assert.ok(q.coins >= 0, `koin negatif (seed ${seed})`);
+          assert.ok(Number.isInteger(q.pos) && q.pos >= 1 && q.pos <= st.size, `pos ${q.pos} di luar papan (seed ${seed})`);
+        }
+      };
+      let res;
+      try {
+        res = playGame({ preset, players: n, rand: makeRand(seed), maxActions: 5000, onStep: check });
+      } catch (e) {
+        if (e instanceof RuleError) assert.fail(`RuleError ${e.code} (seed ${seed}): ${e.message}`);
+        throw e;
+      }
+      assert.equal(res.state.over, true);
+      assert.ok(res.actions < 5000);
+    }
+  });
+}
+
+// Keputusan bot sesuai ambang di brief.
+const R = v => n => v % n; // rand konstan
+test('bot: tangkis 75% bila punya kartu tangkis', () => {
+  const s = game({ players: [{ cards: ['SANTET'] }, { cards: ['ORDAL'] }] });
+  s.pending = { kind: 'defend', p: 1, attacker: 0, card: 'SANTET', target: 1, ret: s.pending, then: null };
+  assert.deepEqual(chooseAction(s, 1, R(74)), { type: 'DEFEND', p: 1, card: 'ORDAL' });
+  assert.deepEqual(chooseAction(s, 1, R(75)), { type: 'DEFEND', p: 1, card: null });
+});
+test('bot: ambang beli kartu / properti / rumah / sogok', () => {
+  const s = game({ settings: { rezeki: 'sedang', retire: 'lengkap', property: true }, players: [{ coins: 30 }, {}] });
+  const ask = (pending, coins, extra = {}) => {
+    const t = structuredClone(s); t.players[0].coins = coins; Object.assign(t.players[0], extra);
+    t.pending = { p: 0, then: { step: 'senggol', p: 0, depth: 0 }, ...pending };
+    return chooseAction(t, 0, R(0)).yes;
+  };
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, 30), true);
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, 29), false);
+  assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 60), true);
+  assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 59), false);
+  assert.equal(ask({ kind: 'buy_house', tile: 50, price: 80 }, 100), true);
+  assert.equal(ask({ kind: 'buy_house', tile: 50, price: 80 }, 99), false);
+  // sogok: ular fixture 43→23 (turun 20) dan 64→46 (turun 18), 26→6 (20)
+  assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 50), true);
+  assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 49), false);
+});
+test('bot: rumah tidak dibeli bila syarat rumah tidak dibutuhkan', () => {
+  const s = game({ settings: { rezeki: 'sedang', retire: 'ringan' }, players: [{ coins: 500 }, {}] });
+  s.pending = { kind: 'buy_house', p: 0, tile: 50, price: 80, then: { step: 'senggol', p: 0, depth: 0 } };
+  assert.equal(chooseAction(s, 0, R(0)).yes, false);
+});
+test('bot: sogok ditolak bila ular turun < 15 petak', () => {
+  const b = structuredClone(game().customBoard);
+  b.snakes.push({ from: 61, to: 51, title: 'Pendek', text: '' });
+  const s = game({ boardOverride: b, settings: { rezeki: 'sedang' }, players: [{ coins: 500 }, {}] });
+  s.pending = { kind: 'sogok', p: 0, tile: 61, cost: 20, then: { step: 'snakeFall', p: 0, depth: 0 } };
+  assert.equal(chooseAction(s, 0, R(0)).yes, false);
+});
+test('bot: giliran → serang yang memimpin, lalu ROLL', () => {
+  const s = game({ players: [{ pos: 10, cards: ['SANTET'] }, { pos: 40 }, { pos: 20 }] });
+  assert.deepEqual(chooseAction(s, 0, R(0)), { type: 'PLAY_CARD', p: 0, card: 'SANTET', target: 1 });
+  s.pending.cardUsed = true;
+  assert.deepEqual(chooseAction(s, 0, R(0)), { type: 'ROLL', p: 0 });
+  assert.deepEqual(chooseAction(game({ players: [{ cards: ['SANTET'] }, { pos: 40 }] }), 0, R(99)), { type: 'ROLL', p: 0 });
+});

@@ -101,3 +101,6 @@ export const NASIB = [
     [3, 5, 'Lumayan, cukup buat bayar cicilan satu bulan.', { coins: 12 }],
     [6, 6, 'Bonus dobel. Bos lagi senang.', { coins: 30, move: 2 }] ] },
 ];
+
+// Rezeki mati: kartu yang semua hasilnya hanya koin (atau kosong) tidak berefek, jadi tidak ikut diundi.
+export const NASIB_NO_REZEKI = NASIB.filter(c => c.rows.some(([, , , fx]) => fx.move || fx.card || fx.skip));

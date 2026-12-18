@@ -32,5 +32,5 @@ test('NASIB: tiap row menutup 1..6 tanpa celah', () => {
 test('NASIB punya hasil coins', () => assert.ok(NASIB.flatMap(c => c.rows).filter(r => r[3].coins).length >= 4));
 test('BAL', () => {
   assert.deepEqual(BAL.startCoins, { sedikit: 20, sedang: 40, banyak: 70 });
-  assert.equal(BAL.housePrice, 80); assert.equal(BAL.catchupChance, 0.5); assert.equal(BAL.score.retire, 100);
+  assert.equal(BAL.housePrice, 60); assert.equal(BAL.catchupChance, 0.5); assert.equal(BAL.score.retire, 100);
 });
