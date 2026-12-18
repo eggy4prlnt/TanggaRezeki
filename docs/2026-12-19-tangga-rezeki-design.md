@@ -64,7 +64,7 @@ Ukuran keberhasilan: sekelompok teman (sampai 10 orang) bisa membuka satu link, 
    - Panel **Pengaturan Room** (§7). Hanya host yang bisa mengubah; pemain lain melihatnya secara langsung.
    - Chat lobby dan tombol "Siap". Host menekan **Mulai** kalau minimal 2 peserta (manusia atau bot).
 3. **Permainan**: papan 3D, daftar pemain di kiri, kartu di bawah, tombol LEMPAR DADU kanan bawah, notifikasi di atas, tombol kamera/riwayat/panduan/pengaturan kanan atas, bar emoji reaksi dan chat. Semua elemen ini sudah ada di preview.
-4. **Akhir game**: peringkat, penghargaan lucu, tombol **Main Lagi** (kembali ke lobby yang sama dengan pengaturan yang sama) dan **Keluar**.
+4. **Akhir game**: peringkat, penghargaan lucu, tombol **📸 Simpan Gambar** dan **📤 Bagikan** yang membuat gambar papan peringkat (permintaan pemilik, 19 Des 2026), tombol **Main Lagi** (kembali ke lobby yang sama dengan pengaturan yang sama) dan **Keluar**.
 
 ## 5. Aturan dasar (selalu aktif)
 
