@@ -1,0 +1,485 @@
+// host.test.mjs — HostSession lewat transport memori + jam palsu (deterministik, tanpa timer sungguhan).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createMemoryNet } from '../src/net/transport-memory.js';
+import { HostSession } from '../src/net/host.js';
+import { MSG, newRoomCode } from '../src/net/protocol.js';
+import { VERSION } from '../src/config.js';
+import { viewFor } from '../src/core/view.js';
+import { chooseAction } from '../src/core/bot.js';
+import { makeRand } from '../sim/rng.mjs';
+
+const KEY = 'tr.host.v1';
+
+// Jam palsu: setTimeout masuk antrean; advance(ms) menjalankan yang jatuh tempo berurutan (termasuk yang baru dijadwalkan).
+function fakeClock(start = 1_000_000) {
+  let t = start, nextId = 0;
+  const q = new Map();
+  return {
+    now: () => t,
+    setTimeout(fn, ms) { const id = ++nextId; q.set(id, { at: t + Math.max(0, ms || 0), fn, id }); return id; },
+    clearTimeout(id) { q.delete(id); },
+    advance(ms) {
+      const end = t + ms;
+      for (;;) {
+        let next = null;
+        for (const e of q.values()) if (e.at <= end && (!next || e.at < next.at || (e.at === next.at && e.id < next.id))) next = e;
+        if (!next) break;
+        q.delete(next.id);
+        t = next.at;
+        next.fn();
+      }
+      t = end;
+    },
+  };
+}
+
+function memStorage() {
+  const m = new Map();
+  return {
+    get: k => (m.has(k) ? structuredClone(m.get(k)) : null),
+    set: (k, v) => { m.set(k, structuredClone(v)); },
+    remove: k => { m.delete(k); },
+  };
+}
+
+function client(net, { pong = true } = {}) {
+  const conn = net.connect();
+  const c = { conn, msgs: [], closed: false, seat: null, token: null, pong };
+  conn.onMessage(m => {
+    c.msgs.push(m);
+    if (m.type === MSG.WELCOME) { c.seat = m.seat; c.token = m.token; }
+    if (m.type === MSG.PING && c.pong) conn.send({ type: MSG.PONG });
+  });
+  conn.onClose(() => { c.closed = true; });
+  c.hello = (o = {}) => conn.send({ type: MSG.HELLO, version: VERSION, name: 'X', avatar: '🙂', ...o });
+  c.all = type => c.msgs.filter(m => m.type === type);
+  c.last = type => c.all(type).at(-1);
+  c.intent = action => conn.send({ type: MSG.INTENT, action });
+  return c;
+}
+
+function setup({ settings, botDelayMs = 0, seed = 1, names = [], bots = 0 } = {}) {
+  const net = createMemoryNet(), clock = fakeClock(), storage = memStorage(), rand = makeRand(seed);
+  const host = new HostSession({ transport: net.hostTransport, storage, clock, rand, botDelayMs,
+    hostPlayer: { name: 'Host', avatar: '😎' }, code: 'ABCDEF' });
+  if (settings) host.setSettings(settings);
+  const clients = names.map(name => { const c = client(net); c.hello({ name }); return c; });
+  for (let i = 0; i < bots; i++) host.addBot();
+  const env = { net, clock, storage, rand, host, clients, trand: makeRand(seed + 1000), events: [] };
+  host.on('state', m => env.events.push(...m.events));
+  return env;
+}
+
+// Pemain host (kursi 0) memainkan semua pending miliknya sekarang juga.
+function hostPlay(env) {
+  for (let n = 0; n < 50; n++) {
+    const s = env.host.state;
+    if (s.over || s.pending.p !== 0) return;
+    env.host.localIntent(chooseAction(s, 0, env.trand));
+  }
+}
+
+// Majukan jam sedikit demi sedikit; host langsung bermain tiap kali gilirannya.
+function run(env, ms, step = 100) {
+  for (let t = 0; t < ms; t += step) { hostPlay(env); env.clock.advance(Math.min(step, ms - t)); }
+  hostPlay(env);
+}
+
+// Majukan sampai pending jatuh ke kursi `p` (host terus bermain).
+function untilPendingOf(env, p, kind = 'turn', limitMs = 600_000) {
+  for (let t = 0; t < limitMs; t += 100) {
+    hostPlay(env);
+    const s = env.host.state;
+    if (!s.over && s.pending.p === p && s.pending.kind === kind) return;
+    env.clock.advance(100);
+  }
+  throw new Error(`pending ${kind} untuk kursi ${p} tidak muncul`);
+}
+
+test('newRoomCode: 6 chars from the unambiguous alphabet', () => {
+  const r = makeRand(3);
+  for (let i = 0; i < 50; i++) assert.match(newRoomCode(r), /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+});
+
+test('join rejections', () => {
+  const env = setup({ settings: { seats: 2 }, names: ['Ani'] });
+  const [ani] = env.clients;
+  assert.equal(ani.last(MSG.WELCOME).seat, 1);
+  assert.equal(ani.last(MSG.WELCOME).code, 'ABCDEF');
+
+  const expectReject = (hello, reason) => {
+    const c = client(env.net);
+    c.hello(hello);
+    assert.equal(c.last(MSG.REJECT)?.reason, reason, JSON.stringify(hello));
+    assert.equal(c.all(MSG.WELCOME).length, 0);
+    assert.equal(c.closed, true);
+  };
+  expectReject({ name: 'Budi' }, 'penuh');
+  env.host.setSettings({ seats: 4 });
+  expectReject({ name: ' ani ' }, 'nama_dipakai');
+  expectReject({ name: 'host' }, 'nama_dipakai');
+  expectReject({ name: 'Cici', version: '0.0.1' }, 'versi_beda');
+  env.host.setSettings({ password: 'kunci' });
+  expectReject({ name: 'Cici' }, 'password_salah');
+  expectReject({ name: 'Cici', password: 'salah' }, 'password_salah');
+  const ok = client(env.net);
+  ok.hello({ name: 'Cici', password: 'kunci' });
+  assert.equal(ok.last(MSG.WELCOME).seat, 2);
+  assert.ok(!JSON.stringify(ok.msgs).includes('kunci'), 'password never sent to clients');
+  env.host.start();
+  expectReject({ name: 'Dodi', password: 'kunci' }, 'sudah_mulai');
+  expectReject({ name: 'Dodi', token: 'palsu', password: 'kunci' }, 'sudah_mulai');
+});
+
+test('lobby: bots, settings, removeSeat, kick broadcast LOBBY', () => {
+  const env = setup({ names: ['Ani', 'Budi'] });
+  const [ani, budi] = env.clients;
+  env.host.addBot();
+  let lobby = budi.last(MSG.LOBBY);
+  assert.deepEqual(lobby.seats.map(s => s.name), ['Host', 'Ani', 'Budi', 'Bot 1']);
+  assert.equal(lobby.seats[3].bot, true);
+  env.host.setSettings({ property: true });
+  lobby = budi.last(MSG.LOBBY);
+  assert.equal(lobby.settings.rezeki, 'sedang');
+  assert.ok(lobby.notes.length > 0);
+  env.host.kick(1);
+  assert.equal(ani.closed, true);
+  lobby = budi.last(MSG.LOBBY);
+  assert.deepEqual(lobby.seats.map(s => s.name), ['Host', 'Budi', 'Bot 1']);
+  assert.equal(budi.last(MSG.WELCOME).seat, 1, 'seat index shift re-announced');
+  env.host.removeSeat(2);
+  assert.deepEqual(budi.last(MSG.LOBBY).seats.map(s => s.name), ['Host', 'Budi']);
+  budi.conn.send({ type: MSG.READY, ready: true });
+  assert.equal(budi.last(MSG.LOBBY).seats[1].ready, true);
+  const saved = env.storage.get(KEY);
+  assert.equal(saved.state, null);
+  assert.deepEqual(saved.seats.map(s => s.name), ['Host', 'Budi']);
+});
+
+test('start broadcasts filtered state', () => {
+  const env = setup({ names: ['Ani', 'Budi'], bots: 1 });
+  env.host.start();
+  const s = env.host.state;
+  assert.equal(s.players.length, 4);
+  assert.equal(s.players[3].bot, true);
+  for (const c of env.clients) {
+    const m = c.last(MSG.STATE);
+    assert.ok(m, 'STATE received');
+    assert.deepEqual(m.state, viewFor(s, c.seat));
+    assert.equal(m.hostGen, 0);
+    assert.ok(Array.isArray(m.events));
+    for (let i = 0; i < 4; i++) if (i !== c.seat) assert.deepEqual(m.state.players[i].cards, { count: s.players[i].cards.length });
+  }
+  assert.ok(env.clients[0].last(MSG.STATE).seq >= 1);
+});
+
+test('hidden cards never leak through STATE over a whole game', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani', 'Budi'], bots: 3, seed: 9 });
+  env.host.start();
+  for (let i = 0; i < 400 && !env.host.state.over; i++) env.clock.advance(10_000); // semua jadi autopilot
+  let othersGain = 0;
+  for (const c of env.clients) {
+    for (const m of c.all(MSG.STATE)) {
+      m.state.players.forEach((pl, i) => { if (i !== c.seat) assert.ok(!Array.isArray(pl.cards)); });
+      assert.equal(typeof m.state.deck, 'number');
+      for (const e of m.events) {
+        if (e.type === 'card_gain' && e.p !== c.seat) { othersGain++; assert.equal(e.card, null); }
+        if (e.type === 'effect' && e.kind === 'begal' && e.p !== c.seat && e.by !== c.seat) assert.equal(e.card, null);
+      }
+    }
+  }
+  assert.ok(othersGain > 0, 'scenario produced card gains by others');
+});
+
+test('synchronous replies from a client keep STATE seq monotonic for everyone', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani', 'Budi', 'Cici'] });
+  const [ani, budi, cici] = env.clients; // Ani (kursi 1) menjawab STATE seketika, di dalam send host
+  const trand = makeRand(4);
+  ani.conn.onMessage(m => {
+    ani.msgs.push(m);
+    if (m.type === MSG.STATE && !m.state.over && m.state.pending.p === 1) ani.intent(chooseAction(env.host.state, 1, trand));
+  });
+  env.host.start();
+  run(env, 300_000);
+  for (const c of [budi, cici]) {
+    const seqs = c.all(MSG.STATE).map(m => m.seq);
+    assert.ok(seqs.length > 5);
+    for (let i = 1; i < seqs.length; i++) assert.ok(seqs[i] > seqs[i - 1], `seq ${seqs[i - 1]} → ${seqs[i]}`);
+    assert.deepEqual(c.last(MSG.STATE).state, viewFor(env.host.state, c.seat));
+    const backups = c.all(MSG.BACKUP);
+    const saved = env.storage.get(KEY); // null bila game sudah selesai
+    if (backups.length && saved) assert.equal(backups.at(-1).snapshot.seq, saved.seq);
+  }
+});
+
+test('chat and react are relayed with the sender seat', () => {
+  const env = setup({ names: ['Ani', 'Budi'] });
+  const [ani, budi] = env.clients;
+  const got = [];
+  env.host.on('chat', m => got.push(m));
+  ani.conn.send({ type: MSG.CHAT, text: 'halo' });
+  ani.conn.send({ type: MSG.REACT, emoji: '😂' });
+  assert.deepEqual(budi.last(MSG.CHAT), { type: MSG.CHAT, seat: 1, text: 'halo' });
+  assert.deepEqual(budi.last(MSG.REACT), { type: MSG.REACT, seat: 1, emoji: '😂' });
+  assert.equal(got[0].text, 'halo');
+});
+
+test('intent from wrong seat ignored', () => {
+  const env = setup({ names: ['Ani'] });
+  const [ani] = env.clients;
+  env.host.start();
+  const before = structuredClone(env.host.state);
+  const n = ani.all(MSG.STATE).length;
+  ani.intent({ type: 'ROLL', p: 1 });           // bukan gilirannya
+  ani.intent({ type: 'ROLL', p: 0 });           // memalsukan kursi host
+  ani.intent({ type: 'TIMEOUT', p: 0 });        // aksi khusus host
+  ani.intent({ type: 'TIME_UP' });
+  ani.intent(null);
+  ani.conn.send({ type: 'NGACO' });
+  assert.equal(ani.all(MSG.STATE).length, n);
+  assert.deepEqual(env.host.state, before);
+  env.host.localIntent({ type: 'ROLL', p: 1 });  // kursi host dipaksa, ROLL tetap sah
+  assert.equal(ani.all(MSG.STATE).length, n + 1);
+});
+
+test('turn timer', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani'] });
+  env.host.start();
+  untilPendingOf(env, 1);
+  const n = env.events.length;
+  env.clock.advance(9_999);
+  assert.equal(env.events.length, n, 'nothing before turnSec');
+  assert.equal(env.host.state.players[1].idleTurns, 0);
+  env.clock.advance(1);
+  assert.equal(env.host.state.players[1].idleTurns, 1);
+  assert.ok(env.events.length > n, 'autopilot acted for the idle seat');
+  assert.equal(env.host.state.players[1].autopilot, false, 'one idle turn is not AFK yet');
+  run(env, 10_000);
+  assert.ok(env.events.slice(n).some(e => e.type === 'dice' && e.p === 1), 'idle seat rolled');
+});
+
+test('decision timer applies TIMEOUT (buy declined)', () => {
+  const env = setup({ settings: { size: 100, rezeki: 'banyak', property: true, turnSec: 15 }, names: ['Ani'], seed: 5 });
+  env.host.start();
+  const [ani] = env.clients;
+  // Ani bermain manual sampai mendapat tawaran beli.
+  for (let i = 0; i < 3000; i++) {
+    hostPlay(env);
+    const s = env.host.state;
+    if (s.pending.p === 1 && s.pending.kind.startsWith('buy_')) break;
+    if (s.pending.p === 1) ani.intent(chooseAction(s, 1, env.trand));
+    else env.clock.advance(1);
+  }
+  const s = env.host.state;
+  assert.ok(s.pending.kind.startsWith('buy_') && s.pending.p === 1, 'reached a buy decision');
+  const n = env.events.length;
+  env.clock.advance(15_000);
+  assert.equal(env.host.state.players[1].idleTurns, 1);
+  assert.ok(!env.events.slice(n).some(e => e.type === 'buy'), 'timeout = decline');
+});
+
+test('AFK autopilot after 2 idle turns', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani'], botDelayMs: 900 });
+  const [ani] = env.clients;
+  env.host.start();
+  for (let k = 1; k <= 2; k++) {
+    untilPendingOf(env, 1);
+    env.clock.advance(10_000);
+    assert.equal(env.host.state.players[1].idleTurns, k);
+    run(env, 3_000); // sisa giliran dimainkan autopilot
+  }
+  assert.equal(env.host.state.players[1].autopilot, true);
+  assert.equal(ani.last(MSG.STATE).state.players[1].autopilot, true, 'clients see autopilot');
+  untilPendingOf(env, 1);
+  const turnSeen = env.events.length;
+  env.clock.advance(1_000);
+  assert.ok(env.events.slice(turnSeen).some(e => e.p === 1), 'bot played within 1 s');
+  // Aksi apa pun dari kursi itu mematikan autopilot.
+  ani.intent({ type: 'ROLL', p: 1 });
+  assert.equal(env.host.state.players[1].autopilot, false);
+  assert.equal(env.host.state.players[1].idleTurns, 0);
+  assert.equal(ani.last(MSG.STATE).state.players[1].autopilot, false);
+});
+
+test('disconnected defender resolves by timeout', () => {
+  const env = setup({ names: ['Ani'] });
+  const [ani] = env.clients;
+  env.host.start();
+  const s = env.host.state; // kartu diatur langsung (white-box)
+  s.players[0].cards = ['TILANG'];
+  s.players[1].cards = ['ORDAL'];
+  env.host.localIntent({ type: 'PLAY_CARD', p: 0, card: 'TILANG', target: 1 });
+  assert.equal(env.host.state.pending.kind, 'defend');
+  ani.conn.close();
+  env.clock.advance(7_999);
+  assert.equal(env.host.state.pending.kind, 'defend');
+  env.clock.advance(1);
+  const fx = env.events.find(e => e.type === 'effect' && e.kind === 'tilang');
+  assert.ok(fx && fx.p === 1, 'attack landed');
+  assert.deepEqual(env.host.state.players[1].cards, ['ORDAL'], 'no defense was used');
+  assert.equal(env.host.state.players[1].skip, 1);
+  assert.deepEqual([env.host.state.pending.kind, env.host.state.pending.p], ['turn', 0], 'attacker turn continues');
+  env.host.localIntent({ type: 'ROLL', p: 0 });
+  assert.ok(env.events.some(e => e.type === 'skip' && e.p === 1));
+});
+
+test('reconnect with token keeps seat', () => {
+  const env = setup({ names: ['Ani', 'Budi'] });
+  const [ani] = env.clients;
+  env.host.start();
+  ani.conn.close();
+  untilPendingOf(env, 1);
+  assert.equal(env.host.state.players[1].autopilot, true, 'gone seat → autopilot on its turn');
+  const again = client(env.net);
+  again.hello({ name: 'Ani', token: ani.token });
+  assert.equal(again.last(MSG.WELCOME).seat, 1);
+  assert.equal(again.last(MSG.WELCOME).token, ani.token);
+  assert.equal(env.host.state.players[1].autopilot, false);
+  assert.deepEqual(again.last(MSG.STATE).state, viewFor(env.host.state, 1));
+  env.clock.advance(5_000);
+  assert.deepEqual([env.host.state.pending.p, env.host.state.pending.kind], [1, 'turn'], 'human timer, bot no longer plays');
+  again.intent({ type: 'ROLL', p: 1 });
+  assert.ok(env.events.some(e => e.type === 'dice' && e.p === 1));
+});
+
+test('saves after every action', () => {
+  const env = setup({ names: ['Ani'], bots: 1 });
+  env.host.start();
+  for (let i = 0; i < 12; i++) {
+    const saved = env.storage.get(KEY);
+    for (const k of ['code', 'savedAt', 'state', 'seats', 'tokens', 'settings', 'elapsedMs', 'hostGen', 'succession', 'seq'])
+      assert.ok(k in saved, k);
+    assert.equal(saved.code, 'ABCDEF');
+    assert.equal(saved.hostGen, 0);
+    assert.equal(saved.savedAt, env.clock.now());
+    assert.deepEqual(saved.state, env.host.state);
+    assert.equal(saved.elapsedMs, env.host.state.elapsedMs);
+    const s = env.host.state;
+    if (s.over) break;
+    if (s.pending.p === 0) env.host.localIntent(chooseAction(s, 0, env.trand));
+    else if (s.pending.p === 1) env.clients[0].intent(chooseAction(s, 1, env.trand));
+    else env.clock.advance(0);
+  }
+  assert.ok(env.storage.get(KEY).state.elapsedMs >= 0);
+});
+
+test('restore re-issues pending decision', () => {
+  const env = setup({ settings: { size: 100, rezeki: 'banyak', property: true, turnSec: 30 }, names: ['Ani'], seed: 5 });
+  const [ani] = env.clients;
+  env.host.start();
+  let s;
+  for (let i = 0; i < 3000; i++) {
+    hostPlay(env);
+    s = env.host.state;
+    if (s.pending.p === 1 && s.pending.kind === 'buy_prop') break;
+    if (s.pending.p === 1) ani.intent(chooseAction(s, 1, env.trand));
+    else env.clock.advance(1);
+  }
+  assert.equal(s.pending.kind, 'buy_prop');
+  const snap = env.storage.get(KEY);
+  assert.deepEqual(snap.state.pending, s.pending);
+
+  env.host.dispose();       // tab host tertutup
+  env.net.dropAll();
+  env.clock.advance(5_000);
+  const host2 = HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(77), botDelayMs: 0 });
+  assert.ok(host2);
+  assert.deepEqual(host2.state, snap.state);
+  const evs = [];
+  host2.on('state', m => evs.push(...m.events));
+
+  const again = client(env.net);
+  again.hello({ name: 'Ani', token: ani.token });
+  assert.equal(again.last(MSG.WELCOME).seat, 1);
+  const m = again.last(MSG.STATE);
+  assert.deepEqual(m.state.pending, snap.state.pending);
+  assert.ok(m.seq > snap.seq, 'seq continues after restore');
+  env.clock.advance(29_000);
+  assert.deepEqual(host2.state.pending, snap.state.pending, 'timer restarted (full turnSec)');
+  const tile = snap.state.pending.tile;
+  again.intent({ type: 'DECIDE', p: 1, yes: true });
+  again.intent({ type: 'DECIDE', p: 1, yes: true });
+  assert.equal(evs.filter(e => e.type === 'buy' && e.what === 'prop').length, 1);
+  assert.equal(host2.state.owners[tile], 1);
+});
+
+test('backup snapshots', () => {
+  const env = setup({ names: ['Ani', 'Budi', 'Cici'], bots: 1 });
+  const [ani, budi, cici] = env.clients;
+  env.host.start();
+  assert.deepEqual(ani.last(MSG.STATE).succession, [1, 2]);
+  const counts = () => env.clients.map(c => c.all(MSG.BACKUP).length);
+  const c0 = counts();
+  assert.ok(c0[0] >= 1 && c0[1] >= 1 && c0[2] === 0);
+  env.host.localIntent({ type: 'ROLL', p: 0 });
+  const c1 = counts();
+  assert.equal(c1[0], c0[0] + 1);
+  assert.equal(c1[1], c0[1] + 1);
+  assert.equal(c1[2], 0);
+  assert.deepEqual(ani.last(MSG.BACKUP).snapshot, env.storage.get(KEY), 'BACKUP = saved snapshot');
+  assert.ok(!cici.msgs.some(m => JSON.stringify(m).includes('"tokens"')));
+  ani.conn.close();
+  assert.deepEqual(cici.last(MSG.STATE).succession, [2, 3]);
+  assert.ok(cici.all(MSG.BACKUP).length >= 1, 'promoted backup gets a snapshot');
+  assert.deepEqual(cici.last(MSG.BACKUP).snapshot.state, env.host.state);
+  assert.equal(budi.last(MSG.STATE).succession.length, 2);
+});
+
+test('restore refuses stale save', () => {
+  const env = setup({ names: ['Ani'] });
+  env.host.start();
+  env.host.dispose();
+  env.clock.advance(120_001);
+  const r = HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(2) });
+  assert.equal(r, null);
+  assert.equal(env.storage.get(KEY), null);
+  assert.equal(HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(2) }), null);
+});
+
+test('time limit', () => {
+  const env = setup({ settings: { timeLimitMin: 30, turnSec: 60 }, bots: 1, botDelayMs: 120_000 });
+  env.host.start();
+  for (let i = 0; i < 29; i++) env.clock.advance(60_000);
+  env.clock.advance(59_000);
+  assert.ok(!env.host.state.timeUp && !env.host.state.over, 'not before 30 min');
+  env.clock.advance(1_000);
+  assert.equal(env.host.state.timeUp, true);
+  assert.ok(env.host.state.elapsedMs >= 30 * 60_000);
+  for (let i = 0; i < 10 && !env.host.state.over; i++) env.clock.advance(60_000);
+  assert.equal(env.host.state.over, true);
+  assert.equal(env.host.state.result.reason, 'time');
+  assert.ok(env.events.some(e => e.type === 'over' && e.reason === 'time'));
+});
+
+test('ping drop', () => {
+  const env = setup({ names: ['Ani', 'Budi'] });
+  const [ani, budi] = env.clients;
+  ani.pong = false;
+  env.host.start();
+  hostPlay(env);
+  env.clock.advance(18_000);
+  assert.ok(ani.all(MSG.PING).length >= 8, 'PING every 2 s');
+  assert.equal(ani.closed, false);
+  env.clock.advance(4_000);
+  assert.equal(ani.closed, true, 'silent 20 s → dropped');
+  assert.equal(budi.closed, false);
+  untilPendingOf(env, 1);
+  assert.equal(env.host.state.players[1].autopilot, true);
+});
+
+test('host dispose stops timers; close ends the room', () => {
+  const env = setup({ names: ['Ani'] });
+  const [ani] = env.clients;
+  const ends = [];
+  env.host.on('end', e => ends.push(e));
+  env.host.start();
+  env.host.close('host_pergi');
+  assert.equal(ani.last(MSG.END).reason, 'host_pergi');
+  assert.equal(ani.closed, true);
+  assert.equal(env.storage.get(KEY), null);
+  assert.equal(ends.length, 1);
+  const n = env.events.length;
+  env.clock.advance(120_000);
+  assert.equal(env.events.length, n);
+});

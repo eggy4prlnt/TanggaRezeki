@@ -1,0 +1,33 @@
+// protocol.js — nama pesan jaringan dan kode room. Semua pesan berupa objek JSON { type, ...data }.
+//
+// Klien → host: HELLO{version,name,avatar,token?,password?}, INTENT{action}, READY{ready}, CHAT{text},
+//               REACT{emoji}, PONG.
+// Host → klien: WELCOME{seat,token,code} (dikirim ulang bila nomor kursi bergeser di lobby),
+//               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,succession,timerMs,online},
+//               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason}.
+export const MSG = Object.freeze({
+  HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
+  WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', BACKUP: 'BACKUP', PING: 'PING', END: 'END',
+});
+
+export const REJECT = Object.freeze({
+  FULL: 'penuh', NAME_TAKEN: 'nama_dipakai', BAD_PASSWORD: 'password_salah', VERSION: 'versi_beda', STARTED: 'sudah_mulai',
+});
+
+// Aksi yang boleh dikirim pemain lewat INTENT (TIMEOUT dan TIME_UP hanya dibuat host).
+export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE']);
+
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // tanpa I, O, 0, 1
+
+export function newRoomCode(rand) {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
+  return s;
+}
+
+// Token sesi pemain (disimpan klien untuk kembali ke kursinya).
+export function newToken(rand) {
+  let s = '';
+  for (let i = 0; i < 24; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
+  return s;
+}
