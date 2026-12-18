@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Cek papan 3D — Tangga Rezeki by Yuyun</title>
+<!-- Halaman uji sementara (Task 11): ?size=100|150|200 → init + buildBoard saja.
+     &demo=1 → juga pasang beberapa pemilik properti (setOwner) dan bidak bertanda generasi (setGenMark).
+     &zoom=<petak> → kamera dekat petak itu; &rebuild=1 → buildBoard dipanggil ulang (150 lalu ukuran ini). -->
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <div id="scene"></div>
+  <div id="labels"></div>
+  <script type="module">
+    import * as B from '../src/ui/board3d.js';
+    import * as GL from '../src/ui/glossary.js';
+    import { getBoard } from '../src/core/boards.js';
+    const q = new URLSearchParams(location.search);
+    const board = getBoard(+(q.get('size') || 100));
+    B.init(document.querySelector('#scene'));
+    B.buildBoard(board);
+    GL.setBoard(board);
+    B.setQuality(q.get('q') || 'high');
+    B.setTipProvider(info => info.tile ? GL.tileTip(info.tile) : `<div class="tt-row"><div><b>${info.tip}</b></div></div>`);
+    // rebuild sekali lagi untuk memastikan buildBoard bisa dipanggil ulang tanpa sisa
+    if (q.get('rebuild')){ B.buildBoard(getBoard(150)); B.buildBoard(board); }
+    if (q.get('demo')){
+      const colors = ['#FF4B59', '#2563EB', '#24B988', '#F6B51E'];
+      board.properties.slice(0, 6).forEach((p, i) => B.setOwner(p.tile, colors[i % colors.length]));
+      const players = colors.map((color, i) => ({ name: 'P' + (i + 1), color, pos: [1, 23, 23, board.size - 3][i], gen: [1, 2, 3, 1][i] }));
+      B.setupPawns(players);
+      B.layout(players);
+      B.setTrap(board.jurus[1] + 1, true);
+    }
+    // &zoom=<petak> → kamera dekat ke petak itu (cek rumah pemilik / tanda generasi)
+    if (q.get('zoom')){ const c = B.tileXZ(+q.get('zoom')); B.setView(c.x + 2.2, 2.6, c.z + 2.2, c.x, 0, c.z); }
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tangga Rezeki by Yuyun</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <!-- ===== Menu / lobby ===== -->
+  <section id="menu" class="screen">
+    <div class="menu-card stick">
+      <div class="logo">
+        <div class="logo-dice"><i></i><i></i></div>
+        <div>
+          <h1>Tangga <span>Rezeki</span></h1>
+          <p class="by">by Yuyun</p>
+        </div>
+      </div>
+      <p class="tag">Ular tangga perjalanan hidup WNI. Dari lahir sampai pensiun, saling ngerjain di jalan.</p>
+      <label class="fld">Nama kamu
+        <input id="inName" maxlength="14" value="Kamu">
+      </label>
+      <div class="fld">Jumlah bot
+        <div class="stepper">
+          <button class="stick sm" id="botMinus">−</button>
+          <b id="botCount">5</b>
+          <button class="stick sm" id="botPlus">+</button>
+        </div>
+      </div>
+      <button class="stick big yellow" id="btnStart">MULAI MAIN</button>
+      <div class="menu-row"><button class="stick big" id="btnMenuGuide">📖 PANDUAN</button><button class="stick big" id="btnMenuSettings">⚙️ PENGATURAN</button></div>
+      <p class="hint">Main bareng teman lewat kode room.</p>
+    </div>
+  </section>
+
+  <!-- ===== HUD ===== -->
+  <section id="hud" class="hidden">
+    <div class="top">
+      <div class="stick pill" id="clock">⏱ 00:00</div>
+      <div class="stick pill turn" id="turnPill"><span id="turnName">—</span><span id="turnTime"></span></div>
+    </div>
+    <div class="tr">
+      <button class="stick ib" id="camFollow" aria-label="Kamera ikut bidak (nyala/mati)" data-tip="Kamera ikut bidak (nyala/mati)">🎯</button>
+      <button class="stick ib" id="camLock" aria-label="Kunci kamera" data-tip="Kunci kamera">🔓</button>
+      <button class="stick ib" id="camReset" aria-label="Reset sudut kamera" data-tip="Reset sudut kamera">🔄</button>
+      <button class="stick ib" id="btnLog" aria-label="Riwayat kejadian" data-tip="Riwayat kejadian">📜</button>
+      <button class="stick ib" id="btnGuide" aria-label="Panduan simbol" data-tip="Panduan simbol">📖</button>
+      <button class="stick ib" id="btnSettings" aria-label="Pengaturan" data-tip="Pengaturan">⚙️</button>
+    </div>
+
+    <div class="plist" id="plist"></div>
+
+    <div class="log stick hidden" id="log"><h2>Riwayat</h2><ol id="logList"></ol></div>
+
+    <div class="hand" id="hand"></div>
+    <div class="handHint" id="handHint"></div>
+
+    <div class="rx stick" id="rx">
+      <button>😭</button><button>🤣</button><button>😤</button><button>🙏</button><button>🔥</button>
+    </div>
+    <button class="stick roll" id="btnRoll" disabled><span>🎲</span>LEMPAR<br>DADU</button>
+
+    <div class="camtip stick" id="camtip">🖱️ Kiri: putar · Kanan: geser · Scroll: zoom</div>
+  </section>
+
+  <div id="toasts"></div>
+  <div id="labels"></div>
+  <div id="cardfx" class="hidden"></div>
+
+  <!-- ===== Modal ===== -->
+  <div id="modal" class="hidden"><div class="mbox stick" id="mbox"></div></div>
+
+  <!-- Sementara (Task 11): papan 3D sebagai latar menu. Alur permainan & lobby menyusul (Task 12). -->
+  <script type="module">
+    import * as B from './src/ui/board3d.js';
+    import * as PREFS from './src/ui/prefs.js';
+    import * as GL from './src/ui/glossary.js';
+    import { getBoard } from './src/core/boards.js';
+    const board = getBoard(100);
+    B.init(document.querySelector('#scene'));
+    B.buildBoard(board);
+    GL.setBoard(board);
+    PREFS.apply();
+    B.setTipProvider(info => info.tile ? GL.tileTip(info.tile) : `<div class="tt-row"><div><b>${info.tip}</b></div></div>`);
+    document.querySelector('#btnMenuGuide').onclick = () => GL.open();
+    document.querySelector('#btnMenuSettings').onclick = () => PREFS.open();
+    requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
+  </script>
+</body>
+</html>
