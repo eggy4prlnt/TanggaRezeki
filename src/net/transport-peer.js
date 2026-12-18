@@ -128,17 +128,32 @@ export async function peerHostTransport(code, hostGen = 0, { onRetry } = {}) {
 }
 
 // Peer klien dipakai ulang antar percobaan (satu untuk jalur biasa, satu untuk relay).
+// Isi: Promise<{ peer, unhook }> (unhook melepas pendengar pagehide dari keepSignaling).
 const clientPeers = { direct: null, relay: null };
+
+function dropPeer(entry) {
+  if (!entry) return;
+  entry.unhook();
+  if (!entry.peer.destroyed) entry.peer.destroy();
+}
 
 async function clientPeer(relay) {
   const k = relay ? 'relay' : 'direct';
   const cur = await clientPeers[k]?.catch(() => null);
-  if (cur && !cur.destroyed) {
-    if (!cur.disconnected) return cur;
-    cur.destroy(); // terputus dari signaling: buat baru saja, lebih cepat daripada menunggu reconnect
+  if (cur && !cur.peer.destroyed && !cur.peer.disconnected) return cur.peer;
+  dropPeer(cur); // hancur atau terputus dari signaling: buat baru saja, lebih cepat daripada menunggu reconnect
+  const next = openPeer(null, relay).then(peer => ({ peer, unhook: keepSignaling(peer) }));
+  clientPeers[k] = next;
+  return (await next).peer;
+}
+
+// Klien selesai (ended/leave): hancurkan Peer klien dan lepas pendengarnya. Percobaan berikutnya membuat yang baru.
+export async function peerDisconnect() {
+  for (const k of Object.keys(clientPeers)) {
+    const p = clientPeers[k];
+    clientPeers[k] = null;
+    dropPeer(await p?.catch(() => null));
   }
-  clientPeers[k] = openPeer(null, relay).then(p => { keepSignaling(p); return p; });
-  return clientPeers[k];
 }
 
 function connectOnce(code, hostGen, relay) {
@@ -146,8 +161,10 @@ function connectOnce(code, hostGen, relay) {
     const target = hostPeerId(code, hostGen);
     const dc = peer.connect(target, { reliable: true, serialization: 'json' });
     const conn = wrapConn(dc);
-    const done = () => { clearTimeout(timer); peer.off('error', onPeerErr); };
-    const fail = err => { done(); conn.close(); reject(err); };
+    let settled = false;
+    const done = () => { settled = true; clearTimeout(timer); peer.off('error', onPeerErr); };
+    // Sekali selesai (terbuka atau gagal), pendengar di bawah tidak berbuat apa-apa lagi.
+    const fail = err => { if (settled) return; done(); conn.close(); reject(err); };
     // 'peer-unavailable' datang lewat Peer, bukan DataConnection: cocokkan dengan ID tujuan.
     const onPeerErr = err => {
       if (err?.type === 'peer-unavailable' && String(err.message).includes(target)) fail(err);
@@ -155,7 +172,7 @@ function connectOnce(code, hostGen, relay) {
     const timer = setTimeout(() => fail(Object.assign(new Error('Koneksi ke host habis waktu'), { type: 'timeout' })), PEER.connectMs);
     peer.on('error', onPeerErr);
     conn.onClose(() => fail(Object.assign(new Error('Koneksi ditutup sebelum terbuka'), { type: 'closed' })));
-    dc.once('open', () => { done(); resolve(conn); });
+    dc.once('open', () => { if (settled) return; done(); resolve(conn); });
   }));
 }
 

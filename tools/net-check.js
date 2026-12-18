@@ -2,7 +2,7 @@
 // Status dan log juga tersedia di window.netCheck untuk diperiksa lewat devtools/CDP.
 import { HostSession, STORAGE_KEY } from '../src/net/host.js';
 import { ClientSession } from '../src/net/client.js';
-import { peerHostTransport, peerConnect } from '../src/net/transport-peer.js';
+import { peerHostTransport, peerConnect, peerDisconnect } from '../src/net/transport-peer.js';
 import { newRoomCode } from '../src/net/protocol.js';
 
 const $ = id => document.getElementById(id);
@@ -68,7 +68,11 @@ function runClient() {
   const name = params.get('name') ?? 'Ani';
   const client = new ClientSession({ connect: ({ code, hostGen }) => peerConnect(code, hostGen), storage, clock });
   window.netCheck.client = client;
-  client.on('status', s => { setStatus(`klien ${name}: ${s}`); log('status', s, 'kursi', client.seat); });
+  client.on('status', s => {
+    setStatus(`klien ${name}: ${s}`);
+    log('status', s, 'kursi', client.seat);
+    if (s === 'ended') peerDisconnect();
+  });
   client.on('lobby', m => log('LOBBY', m.seats.map(s => `${s.name}${s.online ? '' : '(off)'}`).join(', ')));
   client.on('state', m => log('STATE', brief(m)));
   client.on('chat', m => log('CHAT', m));

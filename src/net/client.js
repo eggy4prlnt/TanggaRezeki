@@ -16,9 +16,10 @@ import { MSG } from './protocol.js';
 
 export const CLIENT = {
   retryMs: 3000,        // jeda antar percobaan sambung ulang
-  giveUpMs: 60000,      // tanpa host selama ini → ended
-  joinGiveUpMs: 15000,  // gabung pertama tanpa token tersimpan (kode salah?) → ended lebih cepat
-  attemptMs: 10000,     // satu percobaan (sambung + WELCOME) paling lama ini
+  giveUpMs: 60000,      // tanpa pesan dari host selama ini (dihitung dari pesan terakhir, R10) → ended
+  joinGiveUpMs: 30000,  // gabung pertama tanpa token tersimpan (kode salah?) → ended lebih cepat (R9)
+  welcomeMs: 10000,     // setelah koneksi terbuka, tunggu WELCOME paling lama ini. Membuka koneksi sendiri
+                        // dibatasi transport (PeerJS: coba langsung lalu relay), bukan oleh sesi.
   silenceMs: 10000,     // host mengirim PING tiap 2 detik; diam selama ini = putus
   checkMs: 2000,        // interval cek diam
 };
@@ -71,6 +72,7 @@ export class ClientSession {
     this.backup = null;
     this.over = false;
     this.everConnected = false;
+    this.lastMsgAt = this.clock.now();
     this._setStatus('connecting');
     this._recover(this.token ? CLIENT.giveUpMs : CLIENT.joinGiveUpMs);
   }
@@ -117,7 +119,7 @@ export class ClientSession {
       this.retryTimer = this.clock.setTimeout(() => this._attempt(), CLIENT.retryMs);
     };
     this.attemptFail = fail;
-    this.attemptTimer = this.clock.setTimeout(() => { this.attemptTimer = null; fail(); }, CLIENT.attemptMs);
+    // Connect berupa Promise dibatasi waktunya oleh transport sendiri; batas total tetap deadlineTimer.
     let r;
     try { r = this.connect({ code: this.code, hostGen: this._targetGen() }); } catch { return fail(); }
     if (r && typeof r.then === 'function') r.then(conn => this._opened(id, conn), fail);
@@ -128,6 +130,7 @@ export class ClientSession {
     if (id !== this.attemptNo || !this.recovering) { conn?.close?.(); return; }
     if (!conn) return this.attemptFail();
     this.pending = conn;
+    this.attemptTimer = this.clock.setTimeout(() => { this.attemptTimer = null; this.attemptFail(); }, CLIENT.welcomeMs);
     conn.onMessage(m => this._onMessage(conn, m));
     conn.onClose(() => this._onConnClose(conn));
     const hello = { type: MSG.HELLO, version: VERSION, name: this.profile.name, avatar: this.profile.avatar };
@@ -159,7 +162,8 @@ export class ClientSession {
     this._clear('watchTimer');
     if (this.over) { this._stop(); this._setStatus('ended'); return; } // host tidak memulihkan game yang selesai
     this._setStatus('host_reconnecting');
-    this._recover(CLIENT.giveUpMs);
+    // R10: batas 60 detik dihitung dari pesan terakhir host, bukan dari saat putus terdeteksi.
+    this._recover(Math.max(0, this.lastMsgAt + CLIENT.giveUpMs - this.clock.now()));
   }
 
   _giveUp() {

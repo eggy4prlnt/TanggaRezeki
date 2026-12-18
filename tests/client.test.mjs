@@ -20,12 +20,14 @@ function setup({ settings } = {}) {
   const host = new HostSession({ transport: net.hostTransport, storage: hostStorage, clock, rand: makeRand(1),
     botDelayMs: 0, hostPlayer: { name: 'Host', avatar: '😎' }, code: CODE });
   if (settings) host.setSettings(settings);
-  const env = { net, clock, hostStorage, host, attempts: [], hostDown: false };
+  const env = { net, clock, hostStorage, host, attempts: [], conns: [], hostDown: false };
   // connect yang dicatat; saat hostDown, gagal seperti PeerJS 'peer-unavailable'.
   env.connector = who => ({ code, hostGen }) => {
     env.attempts.push({ who, at: clock.now(), code, hostGen });
     if (env.hostDown) throw new Error('peer-unavailable');
-    return net.connect();
+    const conn = net.connect();
+    env.conns.push({ who, conn });
+    return conn;
   };
   return env;
 }
@@ -130,15 +132,16 @@ test('host refresh: host_reconnecting, retry every 3 s, back to connected on the
   assert.deepEqual(ani.statuses, ['connecting', 'connected', 'host_reconnecting', 'connected']);
   assert.ok(budi.states.at(-1).seq > seqBefore, 'fresh STATE after reconnect');
   assert.deepEqual(budi.states.at(-1).online, [true, true, true]);
-  // Masih bermain: aksi klien diterima host baru.
-  const s = env.host.state;
-  if (s.pending.p === 0) env.host.localIntent(chooseAction(s, 0, makeRand(3)));
-  const before = env.host.state.pending.p;
-  const who = [null, ani, budi][before];
-  if (who) {
-    who.c.intent(chooseAction(env.host.state, before, makeRand(4)));
-    assert.notDeepEqual(env.host.state.pending, s.pending);
-  }
+  // Masih bermain: aksi klien diterima host baru. Host memainkan pendingnya sampai giliran jatuh ke klien.
+  const trand = makeRand(3);
+  for (let i = 0; i < 50 && env.host.state.pending.p === 0; i++) env.host.localIntent(chooseAction(env.host.state, 0, trand));
+  const p = env.host.state.pending.p;
+  assert.ok(p === 1 || p === 2, 'pending belongs to a client');
+  const who = [null, ani, budi][p];
+  const before = structuredClone(env.host.state.pending), seqB = who.c.lastSeq;
+  assert.equal(who.c.intent(chooseAction(env.host.state, p, trand)), true);
+  assert.notDeepEqual(env.host.state.pending, before, 'host applied the client intent');
+  assert.ok(who.c.lastSeq > seqB, 'client received the resulting STATE');
   // Tidak ada percobaan lagi setelah tersambung.
   const n = env.attempts.length;
   env.clock.advance(70_000);
@@ -154,23 +157,32 @@ test('host refresh where the old id still answers but nobody replies: attempt ti
   env.host.dispose();          // host mati tapi transport memori masih menerima koneksi (tak ada WELCOME)
   env.net.dropAll();
   assert.equal(ani.c.status, 'host_reconnecting');
-  env.clock.advance(CLIENT.attemptMs + CLIENT.retryMs + 1);
+  env.clock.advance(CLIENT.welcomeMs + CLIENT.retryMs + 1);
   assert.ok(env.attempts.length >= 3, 'stuck attempt abandoned and retried');
   restoreHost(env);
-  env.clock.advance(CLIENT.attemptMs + CLIENT.retryMs + 1);
+  env.clock.advance(CLIENT.welcomeMs + CLIENT.retryMs + 1);
   assert.equal(ani.c.status, 'connected');
   assert.equal(ani.c.seat, 1);
+  // Koneksi yang macet ditutup klien; hanya koneksi terakhir yang hidup, dan host melihat satu koneksi untuk kursi 1.
+  const mine = env.conns.filter(c => c.who === env.attempts[0].who).map(c => c.conn);
+  assert.ok(mine.length >= 3);
+  assert.deepEqual(mine.map(c => c.open), [...mine.slice(0, -1).map(() => false), true]);
+  const live = [...env.host.conns].filter(c => c.seat === env.host.seats[1] && !c.dead && c.conn.open);
+  assert.equal(live.length, 1);
 });
 
-test('host never comes back: ended after 60 s and no more retries', () => {
+test('host never comes back: ended 60 s after the last host message, no more retries', () => {
   const env = setup();
   const ani = newClient(env);
   ani.c.join({ code: CODE, name: 'Ani', avatar: '🐱' });
   env.host.start();
+  env.clock.advance(1_000);    // PING terakhir bisa sedikit sebelum host mati
+  const last = ani.c.lastMsgAt;
   crashHost(env);
-  env.clock.advance(59_000);
+  assert.ok(env.clock.now() > last, 'crash happens after the last message');
+  env.clock.advance(last + 59_999 - env.clock.now());
   assert.equal(ani.c.status, 'host_reconnecting');
-  env.clock.advance(1_000);
+  env.clock.advance(1);
   assert.equal(ani.c.status, 'ended');
   assert.deepEqual(ani.ends, [{ reason: 'host_hilang' }]);
   assert.equal(CLIENT.giveUpMs, 60_000);
@@ -191,6 +203,40 @@ test('silent host (no PING for 10 s) is treated as disconnected', () => {
   assert.equal(ani.c.status, 'connected');
   env.clock.advance(4_000);
   assert.equal(ani.c.status, 'host_reconnecting');
+});
+
+test('R10: silent host — the 60 s window counts from the last message, not from detection', () => {
+  const env = setup();
+  const ani = newClient(env);
+  ani.c.join({ code: CODE, name: 'Ani', avatar: '🐱' });
+  env.host.start();
+  env.host.dispose();
+  env.hostDown = true;
+  const last = ani.c.lastMsgAt;
+  env.clock.advance(CLIENT.silenceMs + CLIENT.checkMs);
+  assert.equal(ani.c.status, 'host_reconnecting');
+  env.clock.advance(last + CLIENT.giveUpMs - 1 - env.clock.now());
+  assert.equal(ani.c.status, 'host_reconnecting');
+  env.clock.advance(1);
+  assert.equal(ani.c.status, 'ended', 'ended exactly 60 s after the last host message');
+  assert.deepEqual(ani.ends, [{ reason: 'host_hilang' }]);
+});
+
+test('slow connect (longer than direct + relay timeouts) still succeeds within the window', async () => {
+  const env = setup();
+  const SLOW = 25_000;         // > 2 × PeerJS connectMs (10 s): langsung gagal, relay berhasil
+  const connect = args => new Promise(resolve => env.clock.setTimeout(() => resolve(env.connector('slow')(args)), SLOW));
+  const ani = newClient(env, memStorage(), connect);
+  ani.c.join({ code: CODE, name: 'Ani', avatar: '🐱' });
+  env.clock.advance(SLOW - 1);
+  await new Promise(r => setImmediate(r));
+  assert.equal(ani.c.status, 'connecting');
+  env.clock.advance(1);
+  await new Promise(r => setImmediate(r));
+  assert.equal(ani.c.status, 'connected');
+  assert.equal(ani.c.seat, 1);
+  assert.equal(env.attempts.length, 1, 'no competing attempt while the first is still opening');
+  assert.equal(env.conns[0].conn.open, true);
 });
 
 test('client page refresh: a new session with the same storage reclaims its seat mid-game', () => {
@@ -290,7 +336,10 @@ test('initial join to a room that does not exist gives up', () => {
   const ani = newClient(env);
   ani.c.join({ code: 'ZZZZZZ', name: 'Ani', avatar: '🐱' });
   assert.equal(ani.c.status, 'connecting');
-  env.clock.advance(CLIENT.joinGiveUpMs);
+  assert.equal(CLIENT.joinGiveUpMs, 30_000);   // R9
+  env.clock.advance(CLIENT.joinGiveUpMs - 1);
+  assert.equal(ani.c.status, 'connecting');
+  env.clock.advance(1);
   assert.equal(ani.c.status, 'ended');
   assert.deepEqual(ani.ends, [{ reason: 'tidak_terhubung' }]);
 });
