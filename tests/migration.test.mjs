@@ -265,43 +265,109 @@ test('no double host: clients only take STATE from the highest hostGen; a lower-
   }
 });
 
-test('partitioned backup that takes over makes the still-running old host step down (one host only)', () => {
+test('partitioned backup (host still alive) never takes over: network errors are not "host gone"; it rejoins A on gen 0', () => {
   const w = makeWorld();
   const { A, B, C, D } = w.people;
   startGame(w);
-  B.cut = true;
-  B.c.conn.close();                      // jaringan B putus; A masih hidup bersama C dan D
+  B.cut = true;                          // jaringan B putus (galat jaringan, bukan peer-unavailable)
+  B.c.conn.close();
   assert.equal(B.c.status, 'host_reconnecting');
-  const last = B.c.lastMsgAt;
-  w.clock.advance(last + 19_000 - w.clock.now());
-  B.cut = false;                         // jaringan kembali tepat sebelum B mengambil alih
   const sup = [];
   A.host.on('superseded', e => sup.push(e));
-  w.clock.advance(1_000);
-  assert.equal(B.becomes.length, 1);
-  assert.equal(sup.length, 1, 'old host stepped down');
-  assert.deepEqual(w.net.ids(), [pid(1)]);
+  w.clock.advance(B.c.lastMsgAt + 45_000 - w.clock.now());   // jauh lewat batas 20 s
+  assert.equal(B.becomes.length, 0, 'no takeover without proof the host id is gone');
+  assert.equal(B.c.status, 'host_reconnecting');
+  const live = structuredClone(A.host.state);
+  B.cut = false;                         // jaringan kembali
   w.clock.advance(3_000);
-  for (const p of [C, D]) { assert.equal(p.c.status, 'connected'); assert.equal(p.c.hostGen, 1); }
+  assert.equal(B.c.status, 'connected');
+  assert.equal(B.c.hostGen, 0);
+  assert.equal(B.c.seat, 1);
+  assert.equal(sup.length, 0, 'healthy host keeps hosting');
+  assert.deepEqual(w.net.ids(), [pid(0)]);
+  assert.deepEqual(strip(B.c.state), strip(A.host.state), 'B sees the live game');
+  assert.ok(A.host.seq >= 1 && strip(A.host.state).round >= strip(live).round, 'no rollback');
+  for (const p of [C, D]) { assert.equal(p.c.status, 'connected'); assert.equal(p.c.hostGen, 0); }
   assert.equal(C.becomes.length + D.becomes.length, 0);
 });
 
-test('no double apply: an action already in the snapshot is not applied again', () => {
+test('takeover is gated on peer-unavailable: a cut-off first backup waits, the second backup takes over', () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  B.cut = true;                          // B tidak bisa memastikan apa pun selama terputus
+  closeHostTab(A);                       // host benar-benar pergi: ID-nya tidak terdaftar lagi
+  const lastC = C.c.lastMsgAt;
+  w.clock.advance(B.c.lastMsgAt + 25_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0, 'B only saw network errors');
+  w.clock.advance(lastC + 30_000 - w.clock.now());
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1], 'C saw peer-unavailable for gen 0 and took over at 30 s');
+  B.cut = false;
+  w.clock.advance(4_000);
+  assert.equal(B.becomes.length, 0);
+  assert.equal(B.c.status, 'connected');
+  assert.equal(B.c.hostGen, 1);
+  assert.equal(D.c.status, 'connected');
+  assert.deepEqual(w.net.ids(), [pid(1)]);
+});
+
+test('takeover waits while the gen-g attempt is still in flight (no result yet)', async () => {
+  const w = makeWorld();
+  const { A, B } = w.people;
+  startGame(w);
+  closeHostTab(A);
+  // Mulai sekarang percobaan B tidak pernah selesai (sinyal lambat): tidak ada bukti host hilang.
+  const hang = [];
+  B.c.connect = args => new Promise((res, rej) => hang.push({ args, res, rej }));
+  w.clock.advance(3_000);                // percobaan berikutnya → menggantung
+  w.clock.advance(B.c.lastMsgAt + 20_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0);
+  const g0 = hang.find(h => h.args.hostGen === 0);
+  g0.rej(Object.assign(new Error('peer-unavailable'), { type: 'peer-unavailable' }));
+  await new Promise(r => setImmediate(r));
+  assert.equal(B.becomes.length, 1, 'takes over as soon as gen 0 is confirmed gone');
+  assert.equal(B.becomes[0].hostGen, 1);
+});
+
+test('failed takeover falls back to the still-live gen-g host (targets g, g+1, g+2)', () => {
+  const w = makeWorld();
+  const { A, B } = w.people;
+  startGame(w);
+  const snapshot = structuredClone(B.c.backup);
+  B.c.leave();
+  B.attempts.length = 0;
+  const r = takeOver({ snapshot, hostGen: 1, mySeat: 1, storage: B.storage, clock: w.clock, rand: makeRand(4),
+    listen: () => { throw Object.assign(new Error('unavailable-id'), { type: 'unavailable-id' }); }, client: B.c });
+  assert.equal(r, null);
+  assert.deepEqual(B.attempts.map(a => a.hostGen), [0], 'gen 0 tried first and it answered');
+  assert.equal(B.c.status, 'connected');
+  assert.equal(B.c.hostGen, 0);
+  assert.equal(B.c.seat, 1);
+  assert.equal(A.host.disposed, false);
+});
+
+test('no double apply: host applied an action and sent STATE but died before the BACKUP → rolled back once, applied once', () => {
   const w = makeWorld();
   const { A, B, C, D } = w.people;
   startGame(w);
   const p = A.host.state.pending.p, who = [null, B, C, D][p];
+  const before = structuredClone(A.host.state), oldBackup = structuredClone(B.c.backup);
   assert.equal(who.c.intent({ type: 'ROLL', p }), true);
-  const after = structuredClone(A.host.state);
-  assert.notDeepEqual(after.players[p].pos, 1, 'roll applied');
-  // Selesaikan sisa keputusan klien itu kalau ada, lalu bekukan.
+  assert.notDeepEqual(strip(C.c.state), strip(before), 'clients saw the roll');
+  B.c.backup = oldBackup;                // host mati di antara STATE dan BACKUP: cadangan masih punya snapshot lama
   closeHostTab(A);
   w.clock.advance(B.c.lastMsgAt + 20_000 - w.clock.now());
   assert.equal(B.host.hostGen, 1);
-  assert.deepEqual(strip(B.host.state), strip(after));
+  assert.deepEqual(strip(B.host.state), strip(before), 'new host resumes from the last snapshot');
   w.clock.advance(3_000);
-  assert.deepEqual(strip(C.c.state), strip(after));
-  assert.deepEqual(C.c.state.players.map(x => x.stats), after.players.map(x => x.stats));
+  assert.deepEqual(strip(C.c.state), strip(before), 'clients accept the rollback (higher hostGen)');
+  // Tidak ada yang mengirim ulang aksi lama: pending masih giliran yang sama, belum dilempar.
+  assert.deepEqual(B.host.state.pending, before.pending);
+  // Aksi dilakukan sekali lagi oleh pemainnya → diterapkan tepat sekali.
+  const rolls = [];
+  B.host.on('state', m => rolls.push(...m.events.filter(e => e.type === 'dice' && e.p === p)));
+  if (who === B) B.host.localIntent({ type: 'ROLL', p }); else assert.equal(who.c.intent({ type: 'ROLL', p }), true);
+  assert.equal(rolls.length, 1);
 });
 
 test('no humans left: everyone else gone, host leaves → returning clients end after 60 s; host+bots game just ends', () => {
@@ -395,6 +461,30 @@ test('WELCOME carries hostGen: a newer host updates the client at once, an older
   assert.equal(hosts[0].at(-1).open, false);
 });
 
+test('a WELCOME from a higher hostGen voids the old BACKUP and succession', () => {
+  const net = createMemoryNet(), clock = fakeClock();
+  const t0 = net.listen(pid(0));
+  t0.onConnection(conn => conn.onMessage(m => {
+    if (m.type !== MSG.HELLO) return;
+    conn.send({ type: MSG.WELCOME, seat: 1, token: 'TOK', code: CODE, hostGen: 0 });
+    conn.send({ type: MSG.STATE, seq: 5, hostGen: 0, succession: [1], state: { over: false }, events: [] });
+    conn.send({ type: MSG.BACKUP, snapshot: { hostGen: 0, seq: 5, state: { over: false } } });
+  }));
+  const c = new ClientSession({ connect: a => net.connect(pid(a.hostGen)), storage: memStorage(), clock });
+  c.join({ code: CODE, name: 'Budi', token: 'TOK', hostGen: 0 });
+  assert.ok(c.backup);
+  assert.deepEqual(c.succession, [1]);
+  t0.destroy();
+  net.listen(pid(2)).onConnection(conn => conn.onMessage(m => {
+    if (m.type === MSG.HELLO) conn.send({ type: MSG.WELCOME, seat: 1, token: 'TOK', code: CODE, hostGen: 2 });
+  }));
+  clock.advance(21_000);                 // tanpa pendengar become_host: tidak mengambil alih, mencari gen lebih tinggi
+  assert.equal(c.status, 'connected');
+  assert.equal(c.hostGen, 2);
+  assert.equal(c.backup, null);
+  assert.deepEqual(c.succession, []);
+});
+
 test('closing the host tab: no STATE/BACKUP while its connections drop one by one (backups keep their view)', () => {
   const w = makeWorld();
   const { A, B, C, D } = w.people;
@@ -427,4 +517,24 @@ test('two backups that both think they are first: the loser of the ID race joins
   w.clock.advance(3_000);
   assert.equal(D.c.status, 'connected');
   assert.deepEqual(B.host.snapshot().succession, [2, 3]);
+});
+
+test('a backup without a become_host listener keeps retrying past its takeover time', () => {
+  const w = makeWorld();
+  const { A, B, C } = w.people;
+  startGame(w);
+  const plain = new ClientSession({ connect: C.connect, storage: C.storage, clock: w.clock });
+  C.c.leave();
+  plain.join({ code: CODE, name: 'Cici' });         // C tanpa UI host, tetap cadangan kedua
+  w.clock.advance(3_000);
+  assert.deepEqual(plain.succession, [1, 2]);
+  closeHostTab(A);
+  B.c.leave();                                      // tidak ada yang bisa mengambil alih
+  w.clock.advance(plain.lastMsgAt + 40_000 - w.clock.now());
+  assert.equal(plain.status, 'host_reconnecting');
+  resumeHost({ storage: A.storage, clock: w.clock, rand: makeRand(3), botDelayMs: BOT_MS,
+    listen: g => w.net.listen(pid(g)), connect: A.connect });   // host kembali di detik 40
+  w.clock.advance(4_000);
+  assert.equal(plain.status, 'connected', 'still retrying after 30 s');
+  assert.equal(plain.hostGen, 0);
 });

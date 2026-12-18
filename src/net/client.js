@@ -8,8 +8,10 @@
 //                         supaya hasil akhir terlihat.
 //   'host_reconnecting' — koneksi ke host putus/diam; coba lagi tiap 3 detik sampai 60 detik. Sejak 20 detik setelah
 //                         pesan terakhir host, percobaan juga mencari host baru (hostGen+1, +2) — pindah host.
-//   'host_migrating'    — kursi ini cadangan ke-r dan tidak ada host terjangkau sampai lastMsgAt + 20 s + 10 s × r:
-//                         sesi berhenti dan event 'become_host' {snapshot, hostGen, seat} meminta UI membuat host baru
+//   'host_migrating'    — kursi ini cadangan ke-r, sudah lewat lastMsgAt + 20 s + 10 s × r, tidak ada host terjangkau,
+//                         DAN percobaan terbaru ke hostGen g gagal dengan 'peer-unavailable' (ID host lama memang
+//                         tidak terdaftar lagi; galat jaringan/habis waktu tidak dihitung — bisa jadi kita yang
+//                         terputus, sementara host masih hidup): sesi berhenti dan event 'become_host' {snapshot, hostGen, seat} meminta UI membuat host baru
 //                         (lihat migration.js takeOver). Hanya terjadi bila ada pendengar 'become_host'.
 //   'ended'             — REJECT, END, leave(), menyerah setelah batas waktu, atau host pergi setelah game selesai
 //
@@ -17,7 +19,7 @@
 // transport-memory / transport-peer). Boleh melempar/menolak bila host tidak ada.
 import { VERSION } from '../config.js';
 import { MSG } from './protocol.js';
-import { takeoverDelayMs, nextHostGen } from './migration.js'; // siklus impor aman: hanya dipakai di dalam method
+import { takeoverDelayMs, nextHostGen } from './migration-timing.js';
 
 export const CLIENT = {
   retryMs: 3000,        // jeda antar percobaan sambung ulang
@@ -132,8 +134,13 @@ export class ClientSession {
     this.retryTimer = null;
     if (!this.recovering) return;
     const id = ++this.attemptNo;
-    const fail = () => {
+    const fail = err => {
       if (id !== this.attemptNo || !this.recovering) return;
+      // Bukti host lama hilang: hanya 'peer-unavailable' untuk hostGen saat ini. Gagal lain menghapus bukti itu.
+      if (gens[k] === this.hostGen) {
+        this.hostGone = err?.type === 'peer-unavailable';
+        if (this.hostGone && this.takeoverDue && this._takeOver()) return;
+      }
       this.attemptNo++;
       this._clear('attemptTimer');
       this._dropPending();
@@ -144,7 +151,7 @@ export class ClientSession {
     this.attemptFail = fail;
     // Connect berupa Promise dibatasi waktunya oleh transport sendiri; batas total tetap deadlineTimer.
     let r;
-    try { r = this.connect({ code: this.code, hostGen: gens[k] }); } catch { return fail(); }
+    try { r = this.connect({ code: this.code, hostGen: gens[k] }); } catch (e) { return fail(e); }
     if (r && typeof r.then === 'function') r.then(conn => this._opened(id, conn), fail);
     else this._opened(id, r);
   }
@@ -195,26 +202,37 @@ export class ClientSession {
   // Pindah host (spec §6.6), dihitung dari pesan terakhir host (seperti R10):
   // - lastMsgAt + 20 s: semua klien mulai mencari hostGen lebih tinggi;
   // - cadangan ke-r (urutan succession dari STATE terakhir) mengambil alih pada lastMsgAt + takeoverDelayMs(r)
-  //   bila belum ada host (hostGen ini atau lebih tinggi) yang terjangkau.
+  //   bila belum ada host (hostGen ini atau lebih tinggi) yang terjangkau DAN percobaan terbaru ke hostGen ini gagal
+  //   dengan 'peer-unavailable'. Bila bukti itu belum ada saat waktunya tiba, pengambilalihan menunggu (takeoverDue)
+  //   sampai percobaan ke hostGen ini memberi 'peer-unavailable', atau sampai batas 60 detik.
   _armMigration() {
     this.migrating = false;
+    this.hostGone = false;
+    this.takeoverDue = false;
     for (const k of ['migrateTimer', 'takeoverTimer']) this._clear(k);
     const at = ms => Math.max(0, this.lastMsgAt + ms - this.clock.now());
     this.migrateTimer = this.clock.setTimeout(() => { this.migrateTimer = null; if (this.recovering) this.migrating = true; },
       at(takeoverDelayMs(0)));
     const rank = this.succession.indexOf(this.seat);
     if (rank < 0 || !this.backup) return;
-    this.takeoverTimer = this.clock.setTimeout(() => { this.takeoverTimer = null; this._takeOver(); }, at(takeoverDelayMs(rank)));
+    this.takeoverTimer = this.clock.setTimeout(() => {
+      this.takeoverTimer = null;
+      this.takeoverDue = true;
+      if (this.hostGone) this._takeOver();
+    }, at(takeoverDelayMs(rank)));
   }
 
+  // true bila benar-benar mengambil alih (sesi berhenti); false → tetap mencoba tersambung.
   _takeOver() {
     const snap = this.backup;
-    if (!this.recovering || !snap?.state || snap.state.over || this.over || this.state?.over) return;
-    if (!this.listeners.become_host?.length) return; // UI ini tidak bisa menjadi host: tetap menunggu
+    if (!this.recovering || !snap?.state || snap.state.over || this.over || this.state?.over) return false;
+    if (!this.listeners.become_host?.length) return false; // UI ini tidak bisa menjadi host: tetap menunggu
+    this.takeoverDue = false;
     const hostGen = nextHostGen(Math.max(this.hostGen, snap.hostGen ?? 0));
     this._stop();
     this._setStatus('host_migrating');
     this._emit('become_host', { snapshot: snap, hostGen, seat: this.seat });
+    return true;
   }
 
   _giveUp() {
@@ -272,7 +290,7 @@ export class ClientSession {
     this.lastMsgAt = this.clock.now();
     switch (m.type) {
       case MSG.WELCOME:
-        if (m.hostGen > this.hostGen) { this.hostGen = m.hostGen; this.lastSeq = -1; } // host baru
+        if (m.hostGen > this.hostGen) this._newGen(m.hostGen); // host baru: BACKUP/succession lama tidak berlaku
         this.seat = m.seat;
         this.token = m.token;
         this._save();
@@ -304,13 +322,7 @@ export class ClientSession {
         return;
       case MSG.MOVED:
         // Host ini mundur karena game sudah pindah ke hostGen lebih tinggi; BACKUP-nya tidak berlaku lagi.
-        if (typeof m.hostGen === 'number' && m.hostGen > this.hostGen) {
-          this.hostGen = m.hostGen;
-          this.lastSeq = -1;
-          this.backup = null;
-          this.succession = [];
-          this._save();
-        }
+        if (typeof m.hostGen === 'number' && m.hostGen > this.hostGen) { this._newGen(m.hostGen); this._save(); }
         return;
       case MSG.CHAT:
         this._emit('chat', m);
@@ -339,6 +351,14 @@ export class ClientSession {
       this.forget();
       this._emit('end', { reason: 'over', result: m.state.result });
     }
+  }
+
+  // Pindah ke hostGen yang lebih tinggi: seq mulai ulang, BACKUP dan succession dari host lama tidak berlaku.
+  _newGen(g) {
+    this.hostGen = g;
+    this.lastSeq = -1;
+    this.backup = null;
+    this.succession = [];
   }
 
   _send(msg) {
