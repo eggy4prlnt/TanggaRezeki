@@ -4,9 +4,12 @@ import { apply } from '../src/core/engine.js';
 import { resolveTile } from '../src/core/rules/move.js';
 import { buildDeck } from '../src/core/cards.js';
 import { BOARD_PREVIEW } from './fixtures/board-preview.mjs';
-import { seqRand, game, types, ofType } from './helpers.mjs';
+import { seqRand as seqExact, game, types, ofType } from './helpers.mjs';
 
 const ROLL = p => ({ type: 'ROLL', p });
+// Sejak Task 4, awal giliran bisa memanggil rand(100) untuk catch-up; ekor 99 = catch-up tidak terpicu
+// (nilai ekor hanya terpakai bila dipanggil, jadi tarikan acak lain tetap sesuai urutan).
+const seqRand = values => seqExact([...values, 99]);
 const pick = (events, t) => events.find(e => e.type === t);
 const throwsCode = (fn, code) => assert.throws(fn, e => e instanceof RuleError && e.code === code);
 

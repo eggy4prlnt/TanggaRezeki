@@ -1,7 +1,9 @@
 // engine.js — apply(state, action, rand) → { state, events }. Fungsi murni: input tidak dimutasi.
 // Engine hanya memvalidasi aksi terhadap `pending`, mengatur giliran, dan memanggil aturan di rules/.
 import { RuleError, turnPending } from './state.js';
-import { PAUSED, rollAndMove, resolveTile, reachEnd } from './rules/move.js';
+import { BAL } from './balance.js';
+import { playCard, resolveDefense } from './rules/jurus.js';
+import { PAUSED, gainCard, rollAndMove, resolveTile, reachEnd } from './rules/move.js';
 
 export { RuleError };
 
@@ -10,7 +12,20 @@ export { RuleError };
 const HANDLERS = {
   ROLL(s, a, rand, ev) {
     expectPending(s, a, 'turn');
-    afterResolve(s, a.p, rollAndMove(s, a.p, rand, ev), ev);
+    afterResolve(s, a.p, rollAndMove(s, a.p, rand, ev), rand, ev);
+  },
+  PLAY_CARD(s, a, rand, ev) {
+    expectPending(s, a, 'turn');
+    playCard(s, a, rand, ev); // pemain tetap boleh ROLL setelahnya
+  },
+  DEFEND(s, a, rand, ev) {
+    expectPending(s, a, 'defend');
+    resolveDefense(s, a, rand, ev);
+  },
+  // Dari host: waktu tangkis habis = tanpa tangkisan. (Pending lain ditangani Task 7.)
+  TIMEOUT(s, a, rand, ev) {
+    expectPending(s, a, 'defend');
+    resolveDefense(s, { ...a, card: null }, rand, ev);
   },
 };
 
@@ -34,22 +49,22 @@ function expectPending(s, a, kind) {
 // Melanjutkan resolveTile dari kelanjutan data `then = { step, p, depth }` setelah keputusan pemain.
 export function resume(s, then, rand, ev) {
   s.pending = null;
-  afterResolve(s, then.p, resolveTile(s, then.p, rand, ev, then.depth, then.step), ev);
+  afterResolve(s, then.p, resolveTile(s, then.p, rand, ev, then.depth, then.step), rand, ev);
 }
 
 // Setelah efek petak selesai: tunggu keputusan, atau cek petak akhir, lalu giliran berikutnya.
-function afterResolve(s, p, result, ev) {
+function afterResolve(s, p, result, rand, ev) {
   if (result === PAUSED) return;
   if (s.players[p].pos === s.size) {
     reachEnd(s, p, ev);
     if (s.over) return;
   }
-  nextTurn(s, ev);
+  nextTurn(s, ev, rand);
 }
 
 // Giliran pindah ke kursi berikutnya; pemain dengan skip > 0 dilewati (skip berkurang 1).
 // Ronde bertambah setiap kali urutan kembali ke kursi 0.
-export function nextTurn(s, ev) {
+export function nextTurn(s, ev, rand) {
   let i = s.turn;
   for (;;) {
     i = (i + 1) % s.players.length;
@@ -61,4 +76,13 @@ export function nextTurn(s, ev) {
   s.turn = i;
   s.pending = turnPending(i);
   ev.push({ type: 'turn', p: i });
+  catchUp(s, i, rand, ev);
+}
+
+// Kejar-kejaran: di awal giliran, pemain paling belakang (tanpa seri) dengan tangan kosong
+// berpeluang BAL.catchupChance mendapat 1 kartu.
+function catchUp(s, i, rand, ev) {
+  const me = s.players[i];
+  if (me.cards.length || s.players.some((q, j) => j !== i && q.pos <= me.pos)) return;
+  if (rand(100) < BAL.catchupChance * 100) gainCard(s, i, 'jurus', rand, ev);
 }
