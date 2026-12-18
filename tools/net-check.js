@@ -4,7 +4,7 @@
 // Status dan log juga tersedia di window.netCheck untuk diperiksa lewat devtools/CDP.
 import { HostSession, STORAGE_KEY } from '../src/net/host.js';
 import { ClientSession } from '../src/net/client.js';
-import { peerHostTransport, peerConnect, peerDisconnect } from '../src/net/transport-peer.js';
+import { peerHostTransport, peerConnect, peerDisconnect, peerSignalingOk } from '../src/net/transport-peer.js';
 import { newRoomCode } from '../src/net/protocol.js';
 import { takeOver, resumeHost } from '../src/net/migration.js';
 
@@ -97,14 +97,22 @@ async function runHost() {
   const t = Date.now();
   const transport = await listen(code)(0);
   log('host: ID terdaftar', transport.id, `setelah ${Date.now() - t} ms`);
-  wireHost(new HostSession({ transport, storage, clock, rand, code, hostPlayer: { name: 'Host', avatar: '😎' } }), 'host');
+  const connect = ({ code, hostGen }) => peerConnect(code, hostGen);
+  const host = new HostSession({ transport, storage, clock, rand, code, hostPlayer: { name: 'Host', avatar: '😎' }, connect });
+  wireHost(host, 'host');
+  // R13: host ini digantikan (mis. sempat kehilangan jaringan) → bergabung ke host baru sebagai pemain.
+  host.on('superseded', e => {
+    const c = new ClientSession({ connect, storage, clock, signalingOk: peerSignalingOk });
+    wireClient(c, 'host-lama');
+    c.join({ code: e.code, name: e.name, avatar: e.avatar, token: e.token, hostGen: e.hostGen });
+  });
 }
 
 function runClient() {
   const code = params.get('code');
   const name = params.get('name') ?? 'Ani';
   const connect = ({ code, hostGen }) => peerConnect(code, hostGen);
-  const client = new ClientSession({ connect, storage, clock });
+  const client = new ClientSession({ connect, storage, clock, signalingOk: peerSignalingOk });
   wireClient(client, name);
   client.on('become_host', ({ snapshot, hostGen, seat }) => {
     log('PINDAH HOST: kursi', seat, 'menjadi host gen', hostGen, 'dari snapshot seq', snapshot.seq);

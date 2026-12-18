@@ -137,6 +137,14 @@ export async function peerHostTransport(code, hostGen = 0, { onRetry, retryUnava
 // Peer klien dipakai ulang antar percobaan (satu untuk jalur biasa, satu untuk relay).
 // Isi: Promise<{ peer, unhook }> (unhook melepas pendengar pagehide dari keepSignaling).
 const clientPeers = { direct: null, relay: null };
+let liveDirect = null; // Peer klien terakhir yang terbuka (sinkron, untuk peerSignalingOk)
+
+// R13: apakah jaringan kita sendiri hidup — browser online dan Peer klien tersambung ke server signaling.
+// ClientSession memakainya (signalingOk) untuk membedakan "host kehilangan jaringan" dari "kita yang terputus".
+export function peerSignalingOk() {
+  if (globalThis.navigator?.onLine === false) return false;
+  return !!liveDirect && !liveDirect.destroyed && !liveDirect.disconnected;
+}
 
 function dropPeer(entry) {
   if (!entry) return;
@@ -149,7 +157,10 @@ async function clientPeer(relay) {
   const cur = await clientPeers[k]?.catch(() => null);
   if (cur && !cur.peer.destroyed && !cur.peer.disconnected) return cur.peer;
   dropPeer(cur); // hancur atau terputus dari signaling: buat baru saja, lebih cepat daripada menunggu reconnect
-  const next = openPeer(null, relay).then(peer => ({ peer, unhook: keepSignaling(peer) }));
+  const next = openPeer(null, relay).then(peer => {
+    if (!relay) liveDirect = peer;
+    return { peer, unhook: keepSignaling(peer) };
+  });
   clientPeers[k] = next;
   return (await next).peer;
 }

@@ -18,7 +18,7 @@ import { HostSession, STORAGE_KEY } from './host.js';
 import { ClientSession } from './client.js';
 import { MIGRATION, nextHostGen } from './migration-timing.js';
 
-export { MIGRATION, takeoverDelayMs, nextHostGen } from './migration-timing.js';
+export { MIGRATION, takeoverDelayMs, slowTakeoverDelayMs, nextHostGen } from './migration-timing.js';
 
 const isPromise = x => x && typeof x.then === 'function';
 // Jalankan `ok` dengan nilai x (langsung bila sinkron, supaya tes transport memori tidak perlu await).
@@ -46,7 +46,7 @@ export function takeOver({ snapshot, hostGen, mySeat, listen, storage, clock, ra
   const start = transport => {
     let host;
     try {
-      host = HostSession.fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs });
+      host = HostSession.fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect });
     } catch (e) { transport?.destroy?.(); return fallback(e); }
     if (connect) announce({ connect, clock, code: snapshot.code, oldGen: snapshot.hostGen ?? 0, hostGen });
     return host;
@@ -97,7 +97,7 @@ export function resumeHost({ storage, clock, rand, listen, connect, botDelayMs, 
     clearTimer();
     when(() => listen(g), transport => {
       if (ctl.role !== 'host') { transport?.destroy?.(); return; } // probe berhasil selagi ID didaftarkan
-      const host = HostSession.restore({ transport, storage, clock, rand, botDelayMs });
+      const host = HostSession.restore({ transport, storage, clock, rand, botDelayMs, connect });
       if (!host) { transport?.destroy?.(); return none(); }
       ctl.host = host;
       host.on('superseded', e => {

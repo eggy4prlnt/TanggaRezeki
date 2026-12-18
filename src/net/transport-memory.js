@@ -9,7 +9,7 @@ function makeEnd() {
 function wrap(me, shared) {
   return {
     send(msg) {
-      if (shared.closed) return;
+      if (shared.closed || shared.blackhole) return;
       const other = me.peer, copy = structuredClone(msg);
       if (other.msgCb) other.msgCb(copy); else other.inbox.push(copy);
     },
@@ -37,6 +37,9 @@ const DEFAULT_ID = Symbol('default');
 //   `destroy()` = tab ditutup: panggil onClosing (seperti pagehide), lepas ID, lalu putus koneksinya.
 // - `connect(id)` → Conn sisi klien; ID tanpa pendengar → Error 'peer-unavailable'.
 // - `dropAll()` memutus semua koneksi (host crash). `ids()` = ID yang sedang didengarkan.
+// - `setReachable(id, false)`: pemilik ID kehilangan jaringan tapi ID-nya tetap terdaftar (server PeerJS belum tahu):
+//   koneksi lama diam (pesan hilang tanpa close), koneksi baru gagal dengan type 'timeout'. `true` = bisa dihubungi
+//   lagi (koneksi lama tetap mati, seperti ICE yang sudah gagal).
 export function createMemoryNet() {
   const listeners = new Map();   // id → { cb, live: Set<shared> }
   const live = new Set();
@@ -66,6 +69,7 @@ export function createMemoryNet() {
 
   function connect(id = DEFAULT_ID) {
     const L = listeners.get(id);
+    if (L?.unreachable) throw Object.assign(new Error(`timeout: ${String(id)}`), { type: 'timeout' });
     if (!L?.cb) {
       if (id === DEFAULT_ID) throw new Error('Tidak ada host yang mendengarkan');
       throw Object.assign(new Error(`peer-unavailable: ${String(id)}`), { type: 'peer-unavailable' });
@@ -82,6 +86,12 @@ export function createMemoryNet() {
   }
 
   function dropAll() { for (const s of [...live]) s.conn.close(); }
+  function setReachable(id, ok) {
+    const L = listeners.get(id);
+    if (!L) return;
+    L.unreachable = !ok;
+    if (!ok) for (const s of L.live) s.blackhole = true;
+  }
   const ids = () => [...listeners.keys()].filter(k => k !== DEFAULT_ID);
-  return { hostTransport, listen, connect, dropAll, ids };
+  return { hostTransport, listen, connect, dropAll, ids, setReachable };
 }

@@ -11,7 +11,9 @@
 //   'host_migrating'    — kursi ini cadangan ke-r, sudah lewat lastMsgAt + 20 s + 10 s × r, tidak ada host terjangkau,
 //                         DAN percobaan terbaru ke hostGen g gagal dengan 'peer-unavailable' (ID host lama memang
 //                         tidak terdaftar lagi; galat jaringan/habis waktu tidak dihitung — bisa jadi kita yang
-//                         terputus, sementara host masih hidup): sesi berhenti dan event 'become_host' {snapshot, hostGen, seat} meminta UI membuat host baru
+//                         terputus, sementara host masih hidup). R13: bila percobaan ke g hanya habis waktu/galat
+//                         tetapi sinyal kita sendiri tersambung (`signalingOk()`), ambil alih pada
+//                         lastMsgAt + 35 s + 10 s × r (host kehilangan jaringan, ID-nya masih terdaftar). Lalu sesi berhenti dan event 'become_host' {snapshot, hostGen, seat} meminta UI membuat host baru
 //                         (lihat migration.js takeOver). Hanya terjadi bila ada pendengar 'become_host'.
 //   'ended'             — REJECT, END, leave(), menyerah setelah batas waktu, atau host pergi setelah game selesai
 //
@@ -19,7 +21,7 @@
 // transport-memory / transport-peer). Boleh melempar/menolak bila host tidak ada.
 import { VERSION } from '../config.js';
 import { MSG } from './protocol.js';
-import { takeoverDelayMs, nextHostGen } from './migration-timing.js';
+import { takeoverDelayMs, slowTakeoverDelayMs, nextHostGen } from './migration-timing.js';
 
 export const CLIENT = {
   retryMs: 3000,        // jeda antar percobaan sambung ulang
@@ -33,11 +35,13 @@ export const CLIENT = {
 
 export const clientKey = code => 'tr.client.v1.' + code;
 
-const TIMERS = ['attemptTimer', 'retryTimer', 'deadlineTimer', 'watchTimer', 'migrateTimer', 'takeoverTimer'];
+const TIMERS = ['attemptTimer', 'retryTimer', 'deadlineTimer', 'watchTimer', 'migrateTimer', 'takeoverTimer', 'slowTimer'];
 
 export class ClientSession {
-  constructor({ connect, storage, clock }) {
-    Object.assign(this, { connect, storage, clock });
+  // `signalingOk()` (opsional): true bila jaringan/sinyal kita sendiri hidup (PeerJS: peerSignalingOk). Tanpa ini,
+  // jalur lambat R13 tidak pernah dipakai (aman: tidak mengambil alih bila tidak yakin jaringan sendiri hidup).
+  constructor({ connect, storage, clock, signalingOk = () => false }) {
+    Object.assign(this, { connect, storage, clock, signalingOk });
     this.listeners = {};
     this._status = null;
     this.code = null;
@@ -139,7 +143,9 @@ export class ClientSession {
       // Bukti host lama hilang: hanya 'peer-unavailable' untuk hostGen saat ini. Gagal lain menghapus bukti itu.
       if (gens[k] === this.hostGen) {
         this.hostGone = err?.type === 'peer-unavailable';
+        if (!this.hostGone) this.hostSilent = true; // habis waktu/galat: host mungkin hidup tapi tak terjangkau
         if (this.hostGone && this.takeoverDue && this._takeOver()) return;
+        if (this.slowDue && this._slowTakeOver()) return;
       }
       this.attemptNo++;
       this._clear('attemptTimer');
@@ -174,7 +180,7 @@ export class ClientSession {
     this.recovering = false;
     this.migrating = false;
     this.attemptNo++;
-    for (const k of ['attemptTimer', 'retryTimer', 'deadlineTimer', 'migrateTimer', 'takeoverTimer']) this._clear(k);
+    for (const k of ['attemptTimer', 'retryTimer', 'deadlineTimer', 'migrateTimer', 'takeoverTimer', 'slowTimer']) this._clear(k);
     this.pending = null;
     this.conn = conn;
     this.everConnected = true;
@@ -194,9 +200,10 @@ export class ClientSession {
     this._clear('watchTimer');
     if (this.over) { this._stop(); this._setStatus('ended'); return; } // host tidak memulihkan game yang selesai
     this._setStatus('host_reconnecting');
+    // Timer pindah host dipasang dulu: hasil percobaan pertama (mis. peer-unavailable) sudah dihitung sebagai bukti.
+    this._armMigration();
     // R10: batas 60 detik dihitung dari pesan terakhir host, bukan dari saat putus terdeteksi.
     this._recover(Math.max(0, this.lastMsgAt + CLIENT.giveUpMs - this.clock.now()));
-    this._armMigration();
   }
 
   // Pindah host (spec §6.6), dihitung dari pesan terakhir host (seperti R10):
@@ -209,7 +216,9 @@ export class ClientSession {
     this.migrating = false;
     this.hostGone = false;
     this.takeoverDue = false;
-    for (const k of ['migrateTimer', 'takeoverTimer']) this._clear(k);
+    this.hostSilent = false;
+    this.slowDue = false;
+    for (const k of ['migrateTimer', 'takeoverTimer', 'slowTimer']) this._clear(k);
     const at = ms => Math.max(0, this.lastMsgAt + ms - this.clock.now());
     this.migrateTimer = this.clock.setTimeout(() => { this.migrateTimer = null; if (this.recovering) this.migrating = true; },
       at(takeoverDelayMs(0)));
@@ -220,6 +229,19 @@ export class ClientSession {
       this.takeoverDue = true;
       if (this.hostGone) this._takeOver();
     }, at(takeoverDelayMs(rank)));
+    this.slowTimer = this.clock.setTimeout(() => {
+      this.slowTimer = null;
+      this.slowDue = true;
+      this._slowTakeOver();
+    }, at(slowTakeoverDelayMs(rank)));
+  }
+
+  // R13: percobaan ke hostGen ini gagal karena habis waktu/galat (bukan peer-unavailable) dan sinyal kita sendiri
+  // tersambung → host kemungkinan kehilangan jaringan; ambil alih. Sinyal sendiri mati → tunggu (dicek lagi tiap
+  // kegagalan berikutnya), sampai batas 60 detik.
+  _slowTakeOver() {
+    if (!this.hostSilent || !this.signalingOk()) return false;
+    return this._takeOver();
   }
 
   // true bila benar-benar mengambil alih (sesi berhenti); false → tetap mencoba tersambung.
@@ -228,6 +250,7 @@ export class ClientSession {
     if (!this.recovering || !snap?.state || snap.state.over || this.over || this.state?.over) return false;
     if (!this.listeners.become_host?.length) return false; // UI ini tidak bisa menjadi host: tetap menunggu
     this.takeoverDue = false;
+    this.slowDue = false;
     const hostGen = nextHostGen(Math.max(this.hostGen, snap.hostGen ?? 0));
     this._stop();
     this._setStatus('host_migrating');

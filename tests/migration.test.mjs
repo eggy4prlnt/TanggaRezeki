@@ -21,10 +21,10 @@ function makeWorld({ clients = ['Budi', 'Cici', 'Dodi'], bots = 0, seed = 1 } = 
   const w = { net, clock, people: {}, seed };
   const A = { name: 'Ani', storage: memStorage(), statesSeen: [] };
   A.transport = net.listen(pid(0));
-  A.host = new HostSession({ transport: A.transport, storage: A.storage, clock, rand: makeRand(seed), botDelayMs: BOT_MS,
-    hostPlayer: { name: 'Ani', avatar: '😎' }, code: CODE });
-  A.host.setSettings({ turnSec: 60 });
   A.connect = connector(w, A);
+  A.host = new HostSession({ transport: A.transport, storage: A.storage, clock, rand: makeRand(seed), botDelayMs: BOT_MS,
+    hostPlayer: { name: 'Ani', avatar: '😎' }, code: CODE, connect: A.connect });
+  A.host.setSettings({ turnSec: 60 });
   w.A = A;
   w.people.A = A;
   for (const [i, name] of clients.entries()) w.people['BCDEFGH'[i]] = addClient(w, name);
@@ -45,7 +45,8 @@ function connector(w, p) {
 function addClient(w, name, { storage = memStorage(), join = true } = {}) {
   const p = { name, storage, statuses: [], states: [], ends: [], becomes: [], host: null };
   p.connect = connector(w, p);
-  p.c = new ClientSession({ connect: p.connect, storage, clock: w.clock });
+  // Sinyal (server PeerJS) milik pemain ini tersambung selama jaringannya tidak putus.
+  p.c = new ClientSession({ connect: p.connect, storage, clock: w.clock, signalingOk: () => !p.cut });
   p.c.on('status', s => p.statuses.push(s));
   p.c.on('state', m => p.states.push(m));
   p.c.on('end', m => p.ends.push(m));
@@ -130,6 +131,7 @@ test('takeover after 20s: B becomes host hostGen 1 from the last snapshot, C and
   assert.ok(B.statuses.includes('host_migrating'));
   assert.equal(B.host.hostGen, 1);
   assert.equal(B.host.hostSeat, 1);
+  assert.equal(typeof B.host.connect, 'function', 'new host can probe for a higher gen too (R13)');
   assert.deepEqual(w.net.ids(), [pid(1)]);
 
   w.clock.advance(3_000);
@@ -315,13 +317,15 @@ test('takeover waits while the gen-g attempt is still in flight (no result yet)'
   const w = makeWorld();
   const { A, B } = w.people;
   startGame(w);
-  closeHostTab(A);
-  // Mulai sekarang percobaan B tidak pernah selesai (sinyal lambat): tidak ada bukti host hilang.
+  // Percobaan B tidak pernah selesai (sinyal lambat): tidak ada bukti host hilang, walau sinyal B sendiri hidup.
   const hang = [];
   B.c.connect = args => new Promise((res, rej) => hang.push({ args, res, rej }));
-  w.clock.advance(3_000);                // percobaan berikutnya → menggantung
+  closeHostTab(A);
   w.clock.advance(B.c.lastMsgAt + 20_000 - w.clock.now());
   assert.equal(B.becomes.length, 0);
+  w.clock.advance(B.c.lastMsgAt + 40_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0, 'R13 slow path also needs a finished (timed-out) attempt as evidence');
+  assert.equal(hang.length, 1, 'still the first attempt');
   const g0 = hang.find(h => h.args.hostGen === 0);
   g0.rej(Object.assign(new Error('peer-unavailable'), { type: 'peer-unavailable' }));
   await new Promise(r => setImmediate(r));
@@ -537,4 +541,97 @@ test('a backup without a become_host listener keeps retrying past its takeover t
   w.clock.advance(4_000);
   assert.equal(plain.status, 'connected', 'still retrying after 30 s');
   assert.equal(plain.hostGen, 0);
+});
+
+// Host kehilangan jaringan: ID-nya tetap terdaftar, koneksi lama diam, koneksi baru habis waktu; ia sendiri tidak bisa
+// menghubungi siapa pun.
+function loseNetwork(w, p, id) { p.cut = true; w.net.setReachable(id, false); }
+function regainNetwork(w, p, id) { p.cut = false; w.net.setReachable(id, true); }
+
+test('R13: host loses network (id still registered, connects time out) → first backup takes over at lastMsgAt + 35 s', () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  const last = B.c.lastMsgAt;
+  w.clock.advance(last + 20_000 - w.clock.now());
+  assert.equal(B.c.status, 'host_reconnecting');
+  assert.equal(B.becomes.length, 0, 'not at 20 s: no peer-unavailable, only timeouts');
+  w.clock.advance(last + 35_000 - 1 - w.clock.now());
+  assert.equal(B.becomes.length, 0);
+  w.clock.advance(1);
+  assert.deepEqual(B.becomes, [{ at: last + 35_000, hostGen: 1 }]);
+  w.clock.advance(4_000);
+  for (const [p, seat] of [[C, 2], [D, 3]]) {
+    assert.equal(p.c.status, 'connected', 'followed before its 60 s deadline');
+    assert.equal(p.c.hostGen, 1);
+    assert.equal(p.c.seat, seat);
+  }
+  assert.ok(w.clock.now() < C.c.lastMsgAt + 60_000);
+  assert.equal(C.becomes.length + D.becomes.length, 0);
+});
+
+test('R13: a backup whose own signaling is down never takes over and ends at 60 s; the second backup takes over at +45 s', () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  B.cut = true;                          // jaringan B juga putus
+  const lastB = B.c.lastMsgAt, lastC = C.c.lastMsgAt;
+  w.clock.advance(lastC + 45_000 - 1 - w.clock.now());
+  assert.equal(B.becomes.length + C.becomes.length, 0);
+  w.clock.advance(1);
+  assert.deepEqual(C.becomes, [{ at: lastC + 45_000, hostGen: 1 }]);
+  w.clock.advance(lastB + 60_000 - 1 - w.clock.now());
+  assert.equal(B.c.status, 'host_reconnecting');
+  w.clock.advance(1);
+  assert.equal(B.c.status, 'ended');
+  assert.deepEqual(B.ends, [{ reason: 'host_hilang' }]);
+  assert.equal(B.becomes.length, 0);
+  assert.equal(D.c.status, 'connected');
+  assert.equal(D.c.hostGen, 1);
+});
+
+test('R13: a host with live client traffic never probes; the old host regaining network finds hostGen+1 and steps down', () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  w.clock.advance(40_000);
+  assert.equal(A.attempts.length, 0, 'clients answer PINGs: no probing');
+  loseNetwork(w, A, pid(0));
+  const sup = [];
+  A.host.on('superseded', e => sup.push(e));
+  w.clock.advance(B.c.lastMsgAt + 40_000 - w.clock.now());
+  assert.equal(B.host.hostGen, 1);
+  assert.ok(A.attempts.length > 0, 'old host probes hostGen+1 once client traffic stopped');
+  assert.ok(A.attempts.every(a => a.hostGen > 0));
+  assert.equal(sup.length, 0, 'cannot reach anyone yet');
+  regainNetwork(w, A, pid(0));
+  w.clock.advance(6_000);
+  assert.equal(sup.length, 1, 'found hostGen 1 and stepped down');
+  assert.equal(sup[0].hostGen, 1);
+  assert.equal(A.host.disposed, true);
+  assert.deepEqual(w.net.ids(), [pid(1)], 'one host afterwards');
+  assert.equal(A.storage.get(STORAGE_KEY), null);
+  // UI 'superseded' → bergabung sebagai pemain dengan token kursinya.
+  const back = new ClientSession({ connect: A.connect, storage: A.storage, clock: w.clock });
+  back.join({ code: CODE, name: 'Ani', token: sup[0].token, hostGen: sup[0].hostGen });
+  assert.equal(back.status, 'connected');
+  assert.equal(back.seat, 0);
+  assert.equal(back.hostGen, 1);
+  assert.equal(B.host.state.players[0].autopilot, false);
+  for (const p of [C, D]) assert.equal(p.c.hostGen, 1);
+});
+
+test('the very first attempt after the drop counts as evidence (peer-unavailable, later attempts hang)', () => {
+  const w = makeWorld();
+  const { A, B } = w.people;
+  startGame(w);
+  const real = B.c.connect;
+  let n = 0;
+  B.c.connect = args => (n++ === 0 ? real(args) : new Promise(() => {}));
+  closeHostTab(A);
+  assert.equal(n, 1);
+  w.clock.advance(B.c.lastMsgAt + 20_000 - w.clock.now());
+  assert.equal(B.becomes.length, 1, 'takeover at 20 s on the first attempt\'s peer-unavailable');
 });

@@ -16,6 +16,7 @@ import { apply, RuleError } from '../core/engine.js';
 import { chooseAction } from '../core/bot.js';
 import { normalize } from '../core/settings.js';
 import { viewFor, eventsFor } from '../core/view.js';
+import { MIGRATION } from './migration-timing.js';
 
 export const STORAGE_KEY = 'tr.host.v1';
 
@@ -27,6 +28,7 @@ export const HOST = {
   botDelayMs: 900,    // jeda bot/autopilot supaya UI sempat menganimasikan
   afkTurns: 2,        // giliran diam berturut-turut sebelum autopilot
   backups: 2,         // jumlah host cadangan
+  probeWaitMs: 10000, // R13: tunggu WELCOME dari hostGen lebih tinggi paling lama ini
 };
 
 const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
@@ -34,8 +36,13 @@ const cleanName = n => String(n ?? '').trim().slice(0, 16);
 
 export class HostSession {
   // `snapshot` (internal): objek simpanan tr.host.v1 untuk restore dan fromBackup.
-  constructor({ transport, storage, clock, rand, hostPlayer, code, botDelayMs = HOST.botDelayMs, snapshot = null }) {
-    Object.assign(this, { transport, storage, clock, rand, botDelayMs });
+  // `connect` (opsional, sama dengan ClientSession): dipakai untuk mencari hostGen lebih tinggi saat tidak ada lalu
+  // lintas dari klien manusia selama 20 detik (R13: host ini mungkin sempat kehilangan jaringan dan sudah digantikan).
+  constructor({ transport, storage, clock, rand, hostPlayer, code, botDelayMs = HOST.botDelayMs, snapshot = null,
+    connect = null }) {
+    Object.assign(this, { transport, storage, clock, rand, botDelayMs, connect });
+    this.lastHumanAt = clock.now();  // pesan terakhir dari klien manusia mana pun
+    this.nextProbeAt = 0;
     this.listeners = {};
     this.conns = new Set();       // { conn, seat: seatObj|null, lastSeen, dead }
     this.timer = null;            // timer pending (bot atau batas waktu manusia)
@@ -73,9 +80,9 @@ export class HostSession {
 
   // Memulihkan host dari simpanan lokal. Null bila tidak ada, rusak, versi beda, atau lebih tua dari 120 detik
   // (simpanan yang ditolak dihapus).
-  static restore({ transport, storage, clock, rand, botDelayMs }) {
+  static restore({ transport, storage, clock, rand, botDelayMs, connect }) {
     const snap = HostSession.savedSnapshot({ storage, clock });
-    return snap && new HostSession({ transport, storage, clock, rand, botDelayMs, snapshot: snap });
+    return snap && new HostSession({ transport, storage, clock, rand, botDelayMs, connect, snapshot: snap });
   }
 
   // Simpanan tr.host.v1 yang masih bisa dipulihkan, atau null (simpanan yang tidak layak dihapus).
@@ -93,7 +100,7 @@ export class HostSession {
   // pemain lokal (status AFK-nya dibawa apa adanya; aksi lokal pertama menghapusnya). Pending diterbitkan ulang
   // dengan timer penuh; klien lain punya 20 detik untuk menyambung sebelum ditandai putus. Cadangan baru dipilih
   // saat klien tersambung (BACKUP ikut tiap commit).
-  static fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs }) {
+  static fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect }) {
     const snap = structuredClone(snapshot);
     if (!snap?.state || snap.state.over) throw new Error('Snapshot tidak bisa dilanjutkan');
     const seat = snap.seats[mySeat];
@@ -103,7 +110,7 @@ export class HostSession {
     snap.hostSeat = mySeat;
     snap.seats.forEach((s, i) => { s.host = i === mySeat; });
     if (old !== mySeat) snap.state.players[old].autopilot = true;
-    const h = new HostSession({ transport, storage, clock, rand, botDelayMs, snapshot: snap });
+    const h = new HostSession({ transport, storage, clock, rand, botDelayMs, connect, snapshot: snap });
     if (old !== mySeat) h.seats[old].away = true;
     return h;
   }
@@ -275,6 +282,7 @@ export class HostSession {
     const i = this.seats.indexOf(c.seat);
     if (i < 0 || c.seat.conn !== c) return;
     c.seat.lastSeen = c.lastSeen;
+    if (!c.seat.bot) this.lastHumanAt = c.lastSeen;
     switch (m.type) {
       case MSG.INTENT: return this._intent(i, m.action);
       case MSG.CHAT: return this._chat(i, m.text);
@@ -477,7 +485,40 @@ export class HostSession {
     });
     if (changed && this._state && !this._state.over) this._commit([]);
     else if (!this._state?.over) this._persist(); // savedAt tetap segar untuk restore
-    this._schedulePing();
+    this._maybeProbe(now);
+    if (!this.disposed) this._schedulePing();
+  }
+
+  // R13: di tengah game, ada kursi manusia lain, tapi tidak ada pesan dari klien manusia selama 20 detik → mungkin
+  // host ini yang kehilangan jaringan dan cadangan sudah mengambil alih. Coba bergabung ke hostGen+1/+2 dengan token
+  // kursi sendiri (tiap 5 detik); WELCOME dari sana = ada host lebih tinggi → stepDown (UI: 'superseded' → pemain).
+  _maybeProbe(now) {
+    const s = this._state;
+    if (!this.connect || !s || s.over || now < this.nextProbeAt || now - this.lastHumanAt < HOST.dropMs) return;
+    if (!this.seats.some((seat, i) => !seat.bot && !seat.kicked && i !== this.hostSeat)) return;
+    this.nextProbeAt = now + MIGRATION.hostProbeMs;
+    const me = this.seats[this.hostSeat];
+    for (const g of [this.hostGen + 1, this.hostGen + 2]) {
+      const onConn = conn => {
+        if (!conn) return;
+        if (this.disposed) return conn.close();
+        let done = false;
+        const t = this.clock.setTimeout(() => { done = true; conn.close(); }, HOST.probeWaitMs);
+        conn.onClose(() => { done = true; this.clock.clearTimeout(t); });
+        conn.onMessage(m => {
+          if (done || m?.type !== MSG.WELCOME) return;
+          const gen = typeof m.hostGen === 'number' ? m.hostGen : g;
+          done = true;
+          this.clock.clearTimeout(t);
+          conn.close();
+          this.stepDown(gen);
+        });
+        conn.send({ type: MSG.HELLO, version: VERSION, name: me.name, avatar: me.avatar, token: me.token, hostGen: g });
+      };
+      let r;
+      try { r = this.connect({ code: this.code, hostGen: g }); } catch { continue; }
+      if (r && typeof r.then === 'function') r.then(onConn, () => {}); else onConn(r);
+    }
   }
 
   _clear(k) {
