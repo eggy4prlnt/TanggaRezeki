@@ -482,7 +482,7 @@ export function buildWorld(scene, board, tileXZ){
   gap.add(at(box(1.05, 0.12, 0.18, 0xffffff), 0, 1.14, 0));
   const gs = sign('PENSIUN', '#ffffff', '#e8263c', 1.0); gs.position.set(0, 1.42, 0); gap.add(gs);
   gap.position.set(cEnd.x, cEnd.y, cEnd.z - 0.05);
-  gap.rotation.y = Math.PI / 4;
+  gap.rotation.y = camAzimuth(board);                                  // menghadap kamera
   gap.userData.tile = board.size;
   shadows(gap); scene.add(gap);
 

@@ -57,6 +57,8 @@ function boardTexture(opts){
   const g = cv.getContext('2d');
   const label = n => board.jurus.includes(n) ? 'JURUS' : board.nasib.includes(n) ? 'NASIB'
     : opts.props && board.properties.some(p => p.tile === n) ? 'PROPERTI' : opts.kpr && board.kpr.includes(n) ? 'KPR' : '';
+  // angka petak lebih besar di papan lebar (kamera lebih jauh); 3 digit 56 px masih muat di petak 184 px
+  const numPx = cols >= 20 ? 56 : cols >= 15 ? 50 : 44;
   const draw = () => {
   g.textAlign = 'left';
   g.fillStyle = '#f1e2bf'; g.fillRect(0, 0, cv.width, cv.height);
@@ -68,7 +70,7 @@ function boardTexture(opts){
     g.fillStyle = phaseOf(board, n).color;
     round(g, x, y, w, w, 22); g.fill();
     g.lineWidth = 7; g.strokeStyle = '#1d2340'; g.stroke();
-    g.fillStyle = '#1d2340'; g.font = `900 ${n > 99 ? 38 : 44}px Nunito, sans-serif`; g.textBaseline = 'top';
+    g.fillStyle = '#1d2340'; g.font = `900 ${numPx}px Nunito, sans-serif`; g.textBaseline = 'top';
     g.fillText(String(n), x + 14, y + 10);
     const icon = board.icons[n];
     if (icon){ g.font = '78px "Segoe UI Emoji","Apple Color Emoji",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
@@ -263,11 +265,11 @@ function ownerHouse(color){
   return g;
 }
 export function setOwner(tile, color){
-  if (ownerMeshes[tile]){ boardGroup.remove(ownerMeshes[tile]); delete ownerMeshes[tile]; }
+  if (ownerMeshes[tile]){ boardGroup.remove(ownerMeshes[tile]); disposeTree(ownerMeshes[tile]); delete ownerMeshes[tile]; }
   if (color == null || !boardGroup) return;
   const h = ownerHouse(color), c = tileXZ(tile);
   h.position.set(c.x + 0.29, TOP + 0.005, c.z - 0.29);
-  h.rotation.y = Math.PI / 4;                                          // menghadap kamera
+  h.rotation.y = camAzimuth(board);                                    // menghadap kamera
   h.userData.tile = tile;
   boardGroup.add(h); ownerMeshes[tile] = h;
 }
@@ -308,6 +310,14 @@ export function init(el){
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    // jarak kamera disesuaikan dengan rasio layar baru (sudut pandang pemain tetap)
+    if (board && homeFit){
+      const f = fitDistance(), off = camera.position.clone().sub(controls.target).multiplyScalar(f / homeFit);
+      camera.position.copy(controls.target).add(off); homeFit = f;
+      camHome = camDir(board).multiplyScalar(f);
+      controls.maxDistance = Math.max(40, f * 1.7);
+      controls.update();
+    }
   });
 
   const tmp = new THREE.Vector3();
@@ -332,7 +342,24 @@ export function init(el){
 
 // ── bangun papan untuk data `b` (getBoard). Dipanggil ulang saat ukuran berubah.
 // opts.props / opts.kpr: tampilkan label PROPERTI / KPR di petak (sesuai pengaturan room).
-const SNAKE_COLORS = [0xFF4B59, 0x24B988, 0x9658F7, 0xF6B51E, 0xEE6A14, 0x14B8C4, 0xFF6CB8, 0x2563EB, 0x7C8B2E];
+const SNAKE_COLORS = [0xFF4B59, 0x24B988, 0x9658F7, 0xF6B51E, 0xEE6A14, 0x14B8C4, 0xFF6CB8, 0x2563EB, 0x7C8B2E,
+  0xB5179E, 0x65A30D, 0x4F46E5];
+// warna ular: tiap ular mendapat warna yang ular lain berwarna sama-nya paling jauh (rakus menurut jarak segmen)
+function snakeColors(snakes){
+  const seg = s => [tileXZ(s.from), tileXZ(s.to)];
+  const ptSeg = (p, a, b) => { const ab = b.clone().sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1); return a.clone().addScaledVector(ab, t).distanceTo(p); };
+  const dist = (x, y) => { const [a, b] = seg(x), [c, d] = seg(y); return Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b)); };
+  const out = [];
+  snakes.forEach((s, i) => {
+    let best = 0, bestD = -1;
+    SNAKE_COLORS.forEach((col, k) => {
+      const d = Math.min(Infinity, ...snakes.slice(0, i).filter((_, j) => out[j] === k).map(o => dist(s, o)));
+      if (d > bestD + 1e-9){ best = k; bestD = d; }
+    });
+    out.push(best);
+  });
+  return out.map(k => SNAKE_COLORS[k]);
+}
 function disposeTree(o){
   o.traverse(m => {
     if (m.geometry) m.geometry.dispose();
@@ -359,7 +386,8 @@ export function buildBoard(b, opts = {}){
   boardGroup.add(rim, base, top);
 
   b.ladders.forEach(buildLadder);
-  b.snakes.forEach((s, i) => buildSnake(s, SNAKE_COLORS[i % SNAKE_COLORS.length], i));
+  const cols = snakeColors(b.snakes);
+  b.snakes.forEach((s, i) => buildSnake(s, cols[i], i));
   world = buildWorld(boardGroup, b, tileXZ);
   worldUpdate = world.update;
 
@@ -379,9 +407,10 @@ function fitDistance(){
   const dir = camDir(board), ex = board.cols / 2 + 1.1, ez = board.rows / 2 + 1.1;
   const pts = [];
   for (const x of [-ex, ex]) for (const z of [-ez, ez]) for (const y of [0, 0.4]) pts.push(new THREE.Vector3(x, y, z));
+  const cam = camera.clone();                                         // kamera bantu: kamera asli tidak ikut bergeser
   const fits = d => {
-    camera.position.copy(dir).multiplyScalar(d); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
-    return pts.every(p => { const v = p.clone().project(camera); return Math.abs(v.x) <= 0.92 && Math.abs(v.y) <= 0.86; });
+    cam.position.copy(dir).multiplyScalar(d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    return pts.every(p => { const v = p.clone().project(cam); return Math.abs(v.x) <= 0.92 && Math.abs(v.y) <= 0.86; });
   };
   let lo = 5, hi = 200;
   for (let k = 0; k < 40; k++){ const m = (lo + hi) / 2; fits(m) ? hi = m : lo = m; }
@@ -530,9 +559,11 @@ onFrame = () => {
 };
 
 // kamera
+let homeFit = 0;                        // jarak pas terakhir (untuk penyesuaian saat ukuran jendela berubah)
 export function resetCam(){
   if (!board) return;
-  camHome = camDir(board).multiplyScalar(fitDistance());
+  homeFit = fitDistance();
+  camHome = camDir(board).multiplyScalar(homeFit);
   controls.maxDistance = Math.max(40, camHome.length() * 1.7);
   controls.target.set(0, 0, 0);
   camera.position.copy(camHome);

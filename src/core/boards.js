@@ -84,14 +84,15 @@ const SNK = {
   jagaCucu:   ['Jaga Cucu Seharian', 'Tenaga habis, encok ikut menagih.'],
 };
 
-// Tata letak awal. Tiap entri [dari, ke, kunci teks]. Task 8 boleh menggeser.
+// Tata letak. Tiap entri [dari, ke, kunci teks]. Aturan (Ruling R15, dicek tests/board-layout.test.mjs):
+// ular/tangga tidak bersilangan, ujungnya bergeser ≤ 3 kolom, jarak antarsegmen ≥ 0,8 petak (titik tengah petak).
 const LAYOUT = {
   100: {
     cols: 10, rows: 10,
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['kuliah', 31, 45], ['kerja', 46, 65], ['nikah', 66, 85], ['pensiun', 86, 100]],
-    // Disetel Task 8 (preset Kilat): ular lebih pendek, tidak ada ular di petak 93–99, petak Jurus 6.
-    ladders: [[4,25,'imunisasi'],[9,30,'bayiNgomong'],[21,44,'snbp'],[28,47,'lomba17'],[36,58,'ordal'],[50,72,'viral'],[62,83,'cpns'],[69,90,'arisan'],[79,95,'mertua']],
-    snakes: [[26,12,'nyontek'],[33,20,'hujan'],[43,29,'skripsi'],[54,41,'phk'],[64,51,'bodong'],[74,61,'judol'],[81,68,'pinjol'],[87,76,'tilang'],[92,78,'asamUrat']],
+    // Disetel Task 8 (preset Kilat): tidak ada ular di petak 93–99, petak Jurus 6. Tata letak ulang Task 11 (R15).
+    ladders: [[2,25,'imunisasi'],[8,30,'bayiNgomong'],[21,44,'snbp'],[28,45,'lomba17'],[33,55,'ordal'],[41,60,'magang'],[50,72,'viral'],[61,84,'cpns'],[71,92,'arisan'],[81,99,'mertua']],
+    snakes: [[26,15,'nyontek'],[36,23,'hujan'],[49,32,'skripsi'],[58,42,'phk'],[68,53,'bodong'],[74,57,'judol'],[77,64,'pinjol'],[87,76,'tilang'],[88,73,'asamUrat']],
     jurus: [7, 27, 48, 67, 85, 94],
     nasib: [11, 19, 31, 40, 52, 65, 80, 89],
     kpr: { kerja: 2, nikah: 1 },
@@ -100,18 +101,18 @@ const LAYOUT = {
   150: {
     cols: 15, rows: 10,
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['remaja', 31, 45], ['kuliah', 46, 62], ['merantau', 63, 78], ['kerja', 79, 102], ['nikah', 103, 125], ['pensiun', 126, 150]],
-    ladders: [[5,24,'bayiNgomong'],[18,38,'cerdasCermat'],[22,41,'lomba17'],[34,55,'osis'],[49,70,'sidang'],[58,80,'magang'],[66,88,'kosMurah'],[72,93,'sedaerah'],[84,108,'naikJabatan'],[95,118,'bonus'],[106,128,'mertua'],[115,137,'rapor'],[130,145,'jht']],
-    snakes: [[28,9,'lupaPR'],[40,20,'warnet'],[44,27,'gebetan'],[52,36,'dosenKiller'],[60,42,'laptop'],[69,50,'busTerakhir'],[77,57,'calo'],[91,68,'bosMarah'],[99,79,'lembur'],[110,90,'cicilan'],[120,100,'listrik'],[124,104,'obat'],[135,112,'telepon'],[141,123,'kolesterol'],[147,131,'kamarMandi']],
+    ladders: [[7,24,'bayiNgomong'],[18,45,'cerdasCermat'],[20,43,'lomba17'],[34,57,'osis'],[48,73,'sidang'],[65,86,'magang'],[78,102,'naikJabatan'],[94,120,'bonus'],[106,134,'mertua'],[121,148,'rapor'],[131,140,'jht']],
+    snakes: [[28,6,'lupaPR'],[39,22,'warnet'],[40,21,'gebetan'],[49,41,'dosenKiller'],[59,33,'laptop'],[68,53,'busTerakhir'],[72,52,'calo'],[87,61,'bosMarah'],[100,80,'lembur'],[114,99,'cicilan'],[117,97,'listrik'],[130,112,'obat'],[133,104,'telepon'],[142,127,'kolesterol'],[146,124,'kamarMandi']],
     kpr: { kerja: 2, nikah: 2 },
     props: { kuliah: 2, merantau: 2, kerja: 3, nikah: 3, pensiun: 2 },
   },
   200: {
     cols: 20, rows: 10,
     phases: [['bayi', 1, 14], ['sekolah', 15, 30], ['remaja', 31, 45], ['kuliah', 46, 60], ['merantau', 61, 76], ['kerja', 77, 100], ['usaha', 101, 122], ['nikah', 123, 146], ['cucu', 147, 170], ['pensiun', 171, 200]],
-    // Disetel Task 8 (preset Seumur Hidup, 2 generasi): tangga panjang tiap ±8 petak, ular pendek (±11),
-    // petak Jurus separuh, KPR banyak supaya syarat rumah bisa dikejar.
-    ladders: [[3,24,'bayiNgomong'],[7,31,'imunisasi'],[12,40,'lomba17'],[18,44,'cerdasCermat'],[26,52,'snbp'],[34,60,'osis'],[39,66,'viral'],[47,75,'sidang'],[55,83,'magang'],[63,91,'kosMurah'],[71,99,'sedaerah'],[79,108,'naikJabatan'],[87,116,'ordal'],[95,124,'bonus'],[103,132,'warungMaps'],[111,140,'katering'],[119,148,'arisan'],[127,156,'mertua'],[135,164,'rapor'],[143,172,'cpns'],[151,180,'cucuLahir'],[159,187,'cucuMengaji'],[167,193,'umrah'],[175,197,'jht']],
-    snakes: [[28,17,'lupaPR'],[37,27,'warnet'],[49,38,'dosenKiller'],[58,45,'laptop'],[68,57,'busTerakhir'],[78,65,'bosMarah'],[89,76,'lembur'],[98,86,'judol'],[106,96,'warungSepi'],[118,107,'pungli'],[129,117,'cicilan'],[137,126,'listrik'],[146,134,'mertuaNginap'],[154,142,'cucuMal'],[163,152,'jagaCucu'],[170,160,'obat'],[178,168,'telepon'],[185,174,'kolesterol']],
+    // Disetel Task 8 (preset Seumur Hidup, 2 generasi): petak Jurus separuh, KPR banyak supaya syarat rumah bisa dikejar.
+    // Task 11 (R15): 21 tangga panjang (naik ±19–41) dan 18 ular pendek, tanpa silang.
+    ladders: [[5,33,'imunisasi'],[9,30,'lomba17'],[18,57,'cerdasCermat'],[20,59,'snbp'],[32,51,'osis'],[39,79,'viral'],[49,72,'sidang'],[63,100,'kosMurah'],[71,93,'sedaerah'],[80,120,'naikJabatan'],[86,113,'bonus'],[90,111,'warungMaps'],[107,135,'katering'],[109,132,'arisan'],[119,158,'mertua'],[121,159,'rapor'],[140,181,'cucuLahir'],[145,178,'cpns'],[149,172,'cucuMengaji'],[161,197,'umrah'],[167,196,'jht']],
+    snakes: [[28,16,'lupaPR'],[43,37,'warnet'],[48,36,'dosenKiller'],[64,54,'laptop'],[68,52,'busTerakhir'],[82,76,'bosMarah'],[89,75,'lembur'],[102,96,'judol'],[105,94,'warungSepi'],[124,118,'pungli'],[128,116,'cicilan'],[142,136,'listrik'],[146,133,'mertuaNginap'],[151,131,'cucuMal'],[164,154,'jagaCucu'],[169,153,'obat'],[183,176,'telepon'],[185,173,'kolesterol']],
     jurusN: 10,
     kpr: { kerja: 3, usaha: 3, nikah: 4 },
     props: { kuliah: 2, merantau: 2, kerja: 3, usaha: 3, nikah: 2, cucu: 2, pensiun: 2 },
