@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { apply } from '../src/core/engine.js';
 import { BAL } from '../src/core/balance.js';
-import { NASIB } from '../src/core/cards.js';
+import { NASIB, NASIB_NO_REZEKI } from '../src/core/cards.js';
 import { pay, gain, paySalary, tickDebt } from '../src/core/rules/rezeki.js';
 import { seqRand as seqExact, game, types, ofType } from './helpers.mjs';
 
@@ -45,11 +45,13 @@ test('rezeki off: all coin effects ignored', () => {
   const s = game(), ev = [];
   gain(s, 0, 10, 'x', ev); pay(s, 0, 10, 'x', ev); paySalary(s, 0, ev);
   assert.equal(s.players[0].coins, 0); assert.equal(ev.length, 0); assert.equal(s.players[0].pos, 1);
-  // nasib coins diabaikan
-  const idx = NASIB.findIndex(c => c.rows.some(([, , , fx]) => fx.coins === 20));
-  const row = NASIB[idx].rows.find(([, , , fx]) => fx.coins === 20);
+  // nasib coins diabaikan (Rezeki mati: kartu diundi dari NASIB_NO_REZEKI)
+  const idx = NASIB_NO_REZEKI.findIndex(c => c.rows.some(([, , , fx]) => fx.coins === 20));
+  const card = NASIB_NO_REZEKI[idx], row = card.rows.find(([, , , fx]) => fx.coins === 20);
   r = apply(game({ players: [{ pos: 9 }, {}] }), ROLL(0), seqRand([1, idx, row[0] - 1, 0, 0, 0]));
+  assert.deepEqual(ofType(r.events, 'nasib')[0], { type: 'nasib', p: 0, title: card.title, roll: row[0], text: row[2] });
   assert.equal(r.state.players[0].coins, 0);
+  assert.ok(!types(r.events).includes('coins'));
 });
 
 test('salary once per phase per generation', () => {
@@ -261,8 +263,14 @@ test('Rezeki mati: kartu Nasib khusus koin dilewati', () => {
     titles.add(ofType(r.events, 'nasib')[0].title);
   }
   assert.deepEqual([...titles].sort(), live.map(c => c.title).sort());
-  // Rezeki menyala: semua kartu tetap bisa keluar
+  // Rezeki menyala: semua kartu tetap bisa keluar, termasuk yang dilewati saat Rezeki mati
   const last = NASIB.length - 1;
   const r = apply(R({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, last, 0, 0, 0, 0, 0]));
   assert.equal(ofType(r.events, 'nasib')[0].title, NASIB[last].title);
+  const excluded = NASIB.filter(c => !live.includes(c));
+  assert.deepEqual(excluded.map(c => c.title), ['Punya Usaha: Pajak Datang']);
+  const xi = NASIB.indexOf(excluded[0]);
+  const rx = apply(R({ players: [{ pos: 8, coins: 40 }, {}] }), ROLL(0), seqRand([2, xi, 0, 0, 0, 0, 0]));
+  assert.equal(ofType(rx.events, 'nasib')[0].title, 'Punya Usaha: Pajak Datang');
+  assert.deepEqual(ofType(rx.events, 'coins'), [{ type: 'coins', p: 0, delta: -20, reason: 'nasib' }]);
 });

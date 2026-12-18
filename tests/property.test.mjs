@@ -68,7 +68,7 @@ test('property:false -> property tiles are ordinary', () => {
   assert.ok(!types(apply(s2, ROLL(0), seqRand([1])).events).includes('rent'));
 });
 
-test('KPR tile offers buy_house with coins >= 80; buying sets house', () => {
+test(`KPR tile offers buy_house with coins >= BAL.housePrice (${BAL.housePrice}); buying sets house`, () => {
   // 49 + 2 = 51 (kpr)
   let r = apply(P({ players: [{ pos: 49, coins: BAL.housePrice }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.pending.kind, 'buy_house'); assert.equal(r.state.pending.price, BAL.housePrice);

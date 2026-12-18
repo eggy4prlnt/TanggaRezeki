@@ -3,6 +3,7 @@
 import { pathToFileURL } from 'node:url';
 import { makeRand } from './rng.mjs';
 import { playGame } from './play.mjs';
+import { PRESETS } from '../src/core/settings.js';
 
 export const SEC_PER_TURN = 8;
 
@@ -19,6 +20,7 @@ const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
 const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
 export function simulate({ preset, players, games, seed, max }) {
+  if (!Object.hasOwn(PRESETS, preset)) throw new Error(`Preset tidak dikenal: ${preset} (pilih ${Object.keys(PRESETS).join('|')})`);
   const rounds = [], turns = [], ev = {};
   let stuck = 0, timeEnds = 0;
   for (let g = 0; g < games; g++) {
