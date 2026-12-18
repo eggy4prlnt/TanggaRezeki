@@ -46,6 +46,7 @@ export class HostSession {
     this.nextProbeAt = 0;
     this.probesInFlight = 0;
     this.probeCapAt = 0;
+    this.probeBatch = 0;          // token kumpulan probe terbaru (settle kumpulan lama diabaikan)
     this.listeners = {};
     this.conns = new Set();       // { conn, seat: seatObj|null, lastSeen, dead }
     this.timer = null;            // timer pending (bot atau batas waktu manusia)
@@ -503,10 +504,17 @@ export class HostSession {
     this.nextProbeAt = now + MIGRATION.hostProbeMs;
     this.probesInFlight = 0;
     this.probeCapAt = now + HOST.probeCapMs; // pengaman bila connect transport tidak pernah selesai
+    // Token per kumpulan probe: kumpulan lama yang ditinggalkan (lewat probeCapMs) lalu baru selesai tidak boleh
+    // mengurangi hitungan kumpulan yang sedang berjalan.
+    const batch = ++this.probeBatch;
     const me = this.seats[this.hostSeat];
     for (const g of [this.hostGen + 1, this.hostGen + 2]) {
       let settled = false;
-      const settle = () => { if (!settled) { settled = true; this.probesInFlight--; } };
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        if (batch === this.probeBatch) this.probesInFlight--;
+      };
       const onConn = conn => {
         if (!conn) return settle();
         if (this.disposed) { settle(); return conn.close(); }

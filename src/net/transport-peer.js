@@ -174,12 +174,21 @@ export async function peerDisconnect() {
   }
 }
 
-function connectOnce(code, hostGen, relay) {
+// `onAnswer()` (opsional): dipanggil sekali saat host menjawab lewat server signaling (deskripsi SDP jarak jauh
+// terpasang) — ID tujuan ada; tinggal ICE/DataConnection yang dibuka.
+function connectOnce(code, hostGen, relay, onAnswer) {
   return clientPeer(relay).then(peer => new Promise((resolve, reject) => {
     const target = hostPeerId(code, hostGen);
     const dc = peer.connect(target, { reliable: true, serialization: 'json' });
     const conn = wrapConn(dc);
     let settled = false;
+    const pc = dc.peerConnection;
+    const answered = () => {
+      if (settled || !pc?.remoteDescription) return;
+      pc.removeEventListener?.('signalingstatechange', answered);
+      try { onAnswer?.(); } catch {}
+    };
+    if (onAnswer) pc?.addEventListener?.('signalingstatechange', answered);
     const done = () => { settled = true; clearTimeout(timer); peer.off('error', onPeerErr); };
     // Sekali selesai (terbuka atau gagal), pendengar di bawah tidak berbuat apa-apa lagi.
     const fail = err => { if (settled) return; done(); conn.close(); reject(err); };
@@ -195,11 +204,12 @@ function connectOnce(code, hostGen, relay) {
 }
 
 // Klien: sambung ke host `code`/`hostGen`. Gagal bukan karena host tidak ada + ada TURN → sekali lagi lewat relay.
-export async function peerConnect(code, hostGen = 0) {
+// `onAnswer` (opsional): lihat connectOnce — ClientSession memakainya supaya hanya tahap pencarian yang dibatasi.
+export async function peerConnect(code, hostGen = 0, { onAnswer } = {}) {
   try {
-    return await connectOnce(code, hostGen, false);
+    return await connectOnce(code, hostGen, false, onAnswer);
   } catch (err) {
     if (err?.type === 'peer-unavailable' || !hasTurn()) throw err;
-    return connectOnce(code, hostGen, true);
+    return connectOnce(code, hostGen, true, onAnswer);
   }
 }

@@ -17,8 +17,9 @@
 //                         (lihat migration.js takeOver). Hanya terjadi bila ada pendengar 'become_host'.
 //   'ended'             — REJECT, END, leave(), menyerah setelah batas waktu, atau host pergi setelah game selesai
 //
-// `connect({code, hostGen})` → Conn atau Promise<Conn> (Conn: send, onMessage, onClose, close — sama dengan
-// transport-memory / transport-peer). Boleh melempar/menolak bila host tidak ada.
+// `connect({code, hostGen, onAnswer})` → Conn atau Promise<Conn> (Conn: send, onMessage, onClose, close — sama dengan
+// transport-memory / transport-peer). Boleh melempar/menolak bila host tidak ada. Transport boleh memanggil
+// `onAnswer()` saat server signaling menjawab bahwa ID tujuan ada (koneksi masih dibuka).
 import { VERSION } from '../config.js';
 import { MSG } from './protocol.js';
 import { takeoverDelayMs, slowTakeoverDelayMs, nextHostGen } from './migration-timing.js';
@@ -31,9 +32,10 @@ export const CLIENT = {
                         // dibatasi transport (PeerJS: coba langsung lalu relay), bukan oleh sesi.
   silenceMs: 10000,     // host mengirim PING tiap 2 detik; diam selama ini = putus
   checkMs: 2000,        // interval cek diam
-  probeMs: 4000,        // masa pindah host: percobaan ke hostGen LEBIH TINGGI yang belum selesai dalam waktu ini
-                        // dianggap gagal (bukan bukti). Server PeerJS kadang menjawab ID yang tidak ada dengan habis
-                        // waktu 10 s, bukan peer-unavailable cepat; host baru yang ada terbuka dalam <1–2 s.
+  probeMs: 4000,        // masa pindah host: pencarian hostGen LEBIH TINGGI yang belum dijawab server signaling
+                        // (`onAnswer` dari connect) dalam waktu ini dianggap gagal (bukan bukti). Server PeerJS kadang
+                        // menjawab ID yang tidak ada dengan habis waktu 10 s, bukan peer-unavailable cepat. Sesudah
+                        // dijawab, pembukaan koneksi (ICE, mungkin TURN relay) tidak dibatasi di sini.
 };
 
 export const clientKey = code => 'tr.client.v1.' + code;
@@ -185,14 +187,25 @@ export class ClientSession {
     };
     this.attemptFail = fail;
     // Connect berupa Promise dibatasi waktunya oleh transport sendiri; batas total tetap deadlineTimer.
+    // Masa pindah host, hostGen lebih tinggi: hanya TAHAP PENCARIAN (sampai server signaling menjawab bahwa ID itu
+    // ada — `onAnswer` dari transport — atau koneksi terbuka/gagal) yang dibatasi CLIENT.probeMs. Setelah dijawab,
+    // pembukaan koneksi (ICE, mungkin langsung lalu TURN relay) memakai batas waktu transport sendiri.
+    const capped = this.migrating && gens[k] > this.hostGen;
+    let answered = false;
+    const args = { code: this.code, hostGen: gens[k] };
+    if (capped) args.onAnswer = () => {
+      answered = true;
+      if (id === this.attemptNo) this._clear('probeTimer');
+    };
     let r;
-    try { r = this.connect({ code: this.code, hostGen: gens[k] }); } catch (e) { return fail(e); }
+    try { r = this.connect(args); } catch (e) { return fail(e); }
     if (r && typeof r.then === 'function') {
-      if (this.migrating && gens[k] > this.hostGen) {
+      if (capped && !answered) {
         this._clear('probeTimer');
         this.probeTimer = this.clock.setTimeout(() => {
           this.probeTimer = null;
-          fail(Object.assign(new Error('probe timeout'), { type: 'probe_timeout' })); // koneksi telat ditutup _opened
+          // Pencarian tak terjawab = gagal (bukan bukti). Koneksi yang telat terbuka ditutup _opened.
+          fail(Object.assign(new Error('probe timeout'), { type: 'probe_timeout' }));
         }, CLIENT.probeMs);
       }
       r.then(conn => this._opened(id, conn), fail);

@@ -801,3 +801,71 @@ test('round 3: network drops during a g wait that spans the slow-timer moment �
   assert.equal(B.becomes.length, 0, 'g+1 before g is not enough: proof after g is required');
   assert.deepEqual(C.becomes.map(b => b.hostGen), [1]);
 });
+
+test('round 4: a higher-gen host whose lookup is answered fast but opens only after >4 s (relay) is still reached', async () => {
+  const w = makeWorld();
+  const { A, B, D } = w.people;
+  startGame(w);
+  const real = D.c.connect, opens = [];
+  // Host gen ≥1 ada: server signaling menjawab dalam 200 ms (onAnswer), tetapi DataConnection baru terbuka setelah 9 s
+  // (langsung gagal → TURN relay). ID yang tidak ada / gen 0: seperti biasa.
+  D.c.connect = args => {
+    if (args.hostGen === 0 || !w.net.ids().includes(pid(args.hostGen))) return Promise.resolve().then(() => real(args));
+    return new Promise(res => {
+      w.clock.setTimeout(() => args.onAnswer?.(), 200);
+      w.clock.setTimeout(() => { opens.push(w.clock.now()); res(real(args)); }, 9_000);
+    });
+  };
+  const lastD = D.c.lastMsgAt;
+  closeHostTab(A);
+  await run(w, lastD + 60_000 - 1 - w.clock.now());
+  assert.equal(B.becomes.length, 1, 'B took over (fast path)');
+  assert.ok(opens.length > 0, 'the slow gen-1 open was reached');
+  assert.equal(D.c.status, 'connected', `D reached gen 1 before its 60 s deadline (${D.statuses.join(',')})`);
+  assert.equal(D.c.hostGen, 1);
+  assert.equal(D.c.seat, 3);
+  assert.equal(D.ends.length, 0);
+  // Tidak ada sambungan ganda: host gen 1 punya tepat satu koneksi berkursi untuk D.
+  assert.equal([...B.host.conns].filter(c => c.seat === B.host.seats[3] && !c.dead).length, 1);
+});
+
+test('round 4: an unanswered higher-gen lookup is still capped at 4 s even though onAnswer is offered', async () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  const started = [];
+  D.c.connect = args => {
+    started.push({ g: args.hostGen, at: w.clock.now(), hasAnswer: typeof args.onAnswer === 'function' });
+    return args.hostGen === 2
+      ? new Promise((_, rej) => w.clock.setTimeout(() => rej(Object.assign(new Error('timeout'), { type: 'timeout' })), 10_000))
+      : Promise.reject(Object.assign(new Error('x'), { type: 'peer-unavailable' }));
+  };
+  const last = D.c.lastMsgAt;
+  closeHostTab(A);
+  B.c.leave();
+  C.c.leave();
+  await run(w, last + 30_000 - w.clock.now());
+  const r = started.filter(s => s.at >= last + 20_000);
+  const g2 = r.find(s => s.g === 2), next = r[r.indexOf(g2) + 1];
+  assert.ok(g2?.hasAnswer, 'higher-gen attempts get an onAnswer hook');
+  assert.equal(next.at - g2.at, 4000);
+  assert.equal(D.becomes.length, 0);
+});
+
+test('round 4: host probe — a late settle from a batch abandoned at the 30 s cap does not free a slot for a pile-up', () => {
+  const w = makeWorld();
+  const { A } = w.people;
+  startGame(w);
+  const calls = [];
+  A.host.connect = () => new Promise((res, rej) => calls.push({ at: w.clock.now(), rej }));
+  loseNetwork(w, A, pid(0));
+  w.clock.advance(60_000);
+  assert.equal(calls.length, 4, 'two batches: the first, then one more after the 30 s cap');
+  const cap2 = calls[2].at;
+  // Batch pertama (sudah ditinggalkan) baru selesai sekarang; batch kedua masih menggantung.
+  for (const c of calls.slice(0, 2)) c.rej(Object.assign(new Error('timeout'), { type: 'timeout' }));
+  return Promise.resolve().then(() => {
+    w.clock.advance(cap2 + HOST.probeCapMs - 1 - w.clock.now());
+    assert.equal(calls.length, 4, `no new batch while batch 2 is in flight (${calls.map(c => c.at).join(',')})`);
+  });
+});

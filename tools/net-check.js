@@ -85,7 +85,7 @@ async function runHost() {
   if (saved) {
     // Dimuat ulang: coba dulu hostGen+1 sebagai pemain, baru memakai ID lama (resumeHost).
     log('host: ada simpanan gen', saved.hostGen, '— cek dulu apakah game sudah pindah host');
-    const ctl = resumeHost({ storage, clock, rand, listen: listen(code), connect: ({ code, hostGen }) => peerConnect(code, hostGen),
+    const ctl = resumeHost({ storage, clock, rand, listen: listen(code), connect: ({ code, hostGen, onAnswer }) => peerConnect(code, hostGen, { onAnswer }),
       onHost: h => { log('host: tidak ada host baru, dipulihkan dari simpanan, seq', h.seq); wireHost(h, 'host'); },
       onClient: c => { log('host: game sudah pindah → masuk sebagai pemain, gen', c.hostGen); wireClient(c, 'host-lama'); setStatus(`klien host-lama: ${c.status}`); },
       onNone: e => { log('host: tidak bisa dilanjutkan', e?.message ?? ''); setStatus('tidak bisa dilanjutkan'); } });
@@ -97,7 +97,7 @@ async function runHost() {
   const t = Date.now();
   const transport = await listen(code)(0);
   log('host: ID terdaftar', transport.id, `setelah ${Date.now() - t} ms`);
-  const connect = ({ code, hostGen }) => peerConnect(code, hostGen);
+  const connect = ({ code, hostGen, onAnswer }) => peerConnect(code, hostGen, { onAnswer });
   const host = new HostSession({ transport, storage, clock, rand, code, hostPlayer: { name: 'Host', avatar: '😎' }, connect });
   wireHost(host, 'host');
   // R13: host ini digantikan (mis. sempat kehilangan jaringan) → bergabung ke host baru sebagai pemain.
@@ -112,9 +112,10 @@ function runClient() {
   const code = params.get('code');
   const name = params.get('name') ?? 'Ani';
   // Tiap percobaan dicatat dengan hasilnya (jenis galat) untuk memeriksa bukti pindah host.
-  const connect = ({ code, hostGen }) => {
+  const connect = ({ code, hostGen, onAnswer }) => {
     const t = Date.now();
-    return peerConnect(code, hostGen).then(c => { log('coba gen', hostGen, 'terbuka', Date.now() - t, 'ms'); return c; },
+    const answered = () => { log('coba gen', hostGen, 'dijawab signaling', Date.now() - t, 'ms'); onAnswer?.(); };
+    return peerConnect(code, hostGen, { onAnswer: answered }).then(c => { log('coba gen', hostGen, 'terbuka', Date.now() - t, 'ms'); return c; },
       e => { log('coba gen', hostGen, 'gagal', e?.type ?? e?.message, Date.now() - t, 'ms', 'sinyal', peerSignalingOk()); throw e; });
   };
   const client = new ClientSession({ connect, storage, clock, signalingOk: peerSignalingOk });
