@@ -78,6 +78,7 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
     const owner = state.traps[tile];
     if (owner != null && owner !== p) {
       delete state.traps[tile];
+      pl.stats.pinjol++;
       const to = Math.max(1, tile - effectValues(state.settings.intensity).pinjol);
       ev.push({ type: 'trap', p, tile, from: tile, to });
       pl.pos = to;
@@ -110,7 +111,7 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
     pl.stats.snakes++;
     pl.pos = sn.to;
     gainCard(state, p, 'hiburan', rand, ev);
-    if (isPinjolSnake(sn)) addDebt(state, p, BAL.pinjolDebt);
+    if (isPinjolSnake(sn)) { pl.stats.pinjol++; addDebt(state, p, BAL.pinjolDebt); }
     return resolveTile(state, p, rand, ev, depth + 1);
   }
 
@@ -169,27 +170,4 @@ export function senggol(state, p, ev) {
     q.pos = to;
     ev.push({ type: 'senggol', p: i, by: p, from: tile, to });
   });
-}
-
-// ───────── Pensiun & akhir game (sementara: Syarat pensiun Mati). Task 7 mengganti blok ini. ─────────
-export function scoreOf(state, p) { return state.players[p].pos; }
-
-export function ranking(state) {
-  return state.players.map((_, p) => ({ p, score: scoreOf(state, p) }))
-    .sort((a, b) => b.score - a.score || a.p - b.p);
-}
-
-export function endGame(state, reason, ev) {
-  const r = ranking(state);
-  state.over = true;
-  state.pending = null;
-  state.result = { reason, ranking: r };
-  ev.push({ type: 'over', reason, ranking: r });
-}
-
-// Pemain sampai tepat di petak akhir. Mode 'mati': langsung pensiun dan game selesai.
-export function reachEnd(state, p, ev) {
-  const pl = state.players[p];
-  ev.push({ type: 'retire', p, gen: pl.gen, score: scoreOf(state, p) });
-  endGame(state, 'finish', ev);
 }

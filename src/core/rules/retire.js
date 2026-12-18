@@ -1,8 +1,8 @@
-// rules/retire.js — syarat pensiun. Dipanggil saat bidak tepat di petak akhir. Task 7 memperluas retireOrReject
-// (generasi, skor); di sini hanya cek syarat dan tolak.
+// rules/retire.js — syarat pensiun, pergantian generasi, dan akhir game. Dipanggil saat bidak tepat di petak akhir.
 import { BAL } from '../balance.js';
 import { boardOf } from '../state.js';
-import { reachEnd } from './move.js';
+import { phaseOf } from '../boards.js';
+import { ranking, genProgress } from '../score.js';
 import { checkMarried, NIKAH_PHASE } from './property.js';
 
 // mati: selalu ok. ringan: harus menikah. lengkap: menikah + rumah + koin >= tabungan minimum.
@@ -16,13 +16,45 @@ export function canRetire(state, p) {
   return { ok: missing.length === 0, missing };
 }
 
-// Syarat terpenuhi → pensiun (reachEnd). Tidak → (Ruling R7) bidak kembali ke petak pertama fase 'Nikah & Keluarga',
-// langsung menikah, TANPA meresolusi petak itu; seenPhases fase itu dan semua fase sesudahnya dihapus supaya gaji
-// cair lagi ("kerja lagi"). Giliran lanjut seperti biasa. Mengembalikan true bila pensiun.
+// Akhiri game. Pemenang = peringkat 1, kecuali game 1 generasi yang selesai karena pensiun (`finisher`).
+export function endGame(state, reason, ev, finisher = null) {
+  const r = ranking(state);
+  state.over = true;
+  state.pending = null;
+  state.result = { reason, ranking: r, winner: finisher ?? r[0].p };
+  ev.push({ type: 'over', reason, ranking: r });
+}
+
+// Generasi berikutnya: kembali ke petak 1, koin diwariskan sebagian, nikah dan gaji diulang.
+// Rumah, properti, kartu, dan utang turun-temurun.
+function newGeneration(state, p, ev) {
+  const pl = state.players[p];
+  pl.gen++;
+  pl.pos = 1; pl.reverse = false; pl.married = false;
+  pl.coins = Math.floor(pl.coins * BAL.inheritCoins);
+  pl.seenPhases = state.settings.rezeki ? [phaseOf(boardOf(state), 1).id] : [];
+  ev.push({ type: 'newgen', p, gen: pl.gen, coins: pl.coins });
+}
+
+// Syarat terpenuhi → pensiun: generasi terakhir mengakhiri game, selain itu generasi baru dimulai.
+// Tidak → (Ruling R7) bidak kembali ke petak pertama fase 'Nikah & Keluarga', langsung menikah, TANPA meresolusi
+// petak itu; seenPhases fase itu dan sesudahnya dihapus supaya gaji cair lagi ("kerja lagi").
+// Mengembalikan true bila pensiun.
 export function retireOrReject(state, p, rand, ev) {
   const { ok, missing } = canRetire(state, p);
-  if (ok) { reachEnd(state, p, ev); return true; }
-  const pl = state.players[p], from = pl.pos, phases = boardOf(state).phases;
+  const pl = state.players[p];
+  if (ok) {
+    const g = genProgress(state, p), score = g.tiles + g.retire + g.reqs;
+    ev.push({ type: 'retire', p, gen: pl.gen, score });
+    if (pl.gen >= state.settings.generations) {
+      endGame(state, 'finish', ev, state.settings.generations === 1 ? p : null);
+    } else {
+      pl.genScores.push(score);
+      newGeneration(state, p, ev);
+    }
+    return true;
+  }
+  const from = pl.pos, phases = boardOf(state).phases;
   const at = phases.findIndex(ph => ph.name === NIKAH_PHASE);
   const to = phases[at].from;
   ev.push({ type: 'retire_reject', p, from, to, missing });

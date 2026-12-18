@@ -5,7 +5,7 @@ import { BAL } from './balance.js';
 import { playCard, resolveDefense } from './rules/jurus.js';
 import { PAUSED, gainCard, rollAndMove, resolveTile } from './rules/move.js';
 import { pay, tickDebt } from './rules/rezeki.js';
-import { retireOrReject } from './rules/retire.js';
+import { retireOrReject, endGame } from './rules/retire.js';
 
 export { RuleError };
 
@@ -28,7 +28,13 @@ const HANDLERS = {
     if (!DECISIONS[s.pending?.kind]) throw new RuleError(s.pending ? 'bad_action' : 'not_your_turn');
     decide(s, a, !!a.yes, rand, ev);
   },
-  // Dari host: waktu habis. Tangkis = tanpa tangkisan; keputusan beli/sogok = tidak. (Pending lain ditangani Task 7.)
+  // Dari host: batas waktu room habis. Di antara aksi (pending 'turn') langsung berakhir; selain itu
+  // ditandai dan berakhir saat nextTurn akan membuat pending 'turn' berikutnya.
+  TIME_UP(s, a, rand, ev) {
+    s.timeUp = true;
+    if (!s.pending || s.pending.kind === 'turn') endGame(s, 'time', ev);
+  },
+  // Dari host: waktu giliran habis. Tangkis = tanpa tangkisan; keputusan beli/sogok = tidak. (Pending lain ditangani Task 7.)
   TIMEOUT(s, a, rand, ev) {
     if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
     expectPending(s, a, 'defend');
@@ -109,6 +115,7 @@ function afterResolve(s, p, result, rand, ev) {
 // Giliran pindah ke kursi berikutnya; pemain dengan skip > 0 dilewati (skip berkurang 1).
 // Ronde bertambah setiap kali urutan kembali ke kursi 0.
 export function nextTurn(s, ev, rand) {
+  if (s.timeUp) return endGame(s, 'time', ev);
   let i = s.turn;
   for (;;) {
     i = (i + 1) % s.players.length;
