@@ -111,7 +111,12 @@ async function runHost() {
 function runClient() {
   const code = params.get('code');
   const name = params.get('name') ?? 'Ani';
-  const connect = ({ code, hostGen }) => peerConnect(code, hostGen);
+  // Tiap percobaan dicatat dengan hasilnya (jenis galat) untuk memeriksa bukti pindah host.
+  const connect = ({ code, hostGen }) => {
+    const t = Date.now();
+    return peerConnect(code, hostGen).then(c => { log('coba gen', hostGen, 'terbuka', Date.now() - t, 'ms'); return c; },
+      e => { log('coba gen', hostGen, 'gagal', e?.type ?? e?.message, Date.now() - t, 'ms', 'sinyal', peerSignalingOk()); throw e; });
+  };
   const client = new ClientSession({ connect, storage, clock, signalingOk: peerSignalingOk });
   wireClient(client, name);
   client.on('become_host', ({ snapshot, hostGen, seat }) => {

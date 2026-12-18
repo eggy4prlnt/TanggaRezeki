@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryNet } from '../src/net/transport-memory.js';
 import { HostSession, STORAGE_KEY, HOST } from '../src/net/host.js';
-import { ClientSession, clientKey } from '../src/net/client.js';
+import { ClientSession, clientKey, CLIENT } from '../src/net/client.js';
 import { takeoverDelayMs, nextHostGen, takeOver, resumeHost, MIGRATION } from '../src/net/migration.js';
 import { MSG, hostPeerId } from '../src/net/protocol.js';
 import { VERSION } from '../src/config.js';
@@ -634,4 +634,170 @@ test('the very first attempt after the drop counts as evidence (peer-unavailable
   assert.equal(n, 1);
   w.clock.advance(B.c.lastMsgAt + 20_000 - w.clock.now());
   assert.equal(B.becomes.length, 1, 'takeover at 20 s on the first attempt\'s peer-unavailable');
+});
+
+// Lalu-lintas Promise: maju jam sedikit-sedikit dan beri kesempatan microtask (penolakan connect asinkron).
+async function run(w, ms, step = 250) {
+  for (let t = 0; t < ms; t += step) { w.clock.advance(Math.min(step, ms - t)); await new Promise(r => setImmediate(r)); }
+}
+
+test('round 3: a backup whose own network is down never takes over, even if signalingOk() wrongly says true', () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  B.cut = true;                          // semua percobaan B gagal tanpa peer-unavailable (termasuk g+1, g+2)
+  B.c.signalingOk = () => true;          // navigator.onLine/WebSocket basi: masih "online"
+  const lastB = B.c.lastMsgAt;
+  w.clock.advance(lastB + 60_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0, 'no fresh signaling round-trip → no proof the host is the one offline');
+  assert.equal(B.c.status, 'ended');
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1], 'C (network fine) took over at +45 s');
+  assert.equal(D.c.hostGen, 1);
+});
+
+test('round 3: backup network returns just before +35 s with an in-flight attempt → no takeover on old evidence, rejoins A', async () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  const real = B.connect;
+  // Selama B "offline": setiap connect menggantung lalu habis waktu setelah 10 s (seperti PeerJS).
+  B.c.connect = args => (B.cut
+    ? new Promise((_, rej) => w.clock.setTimeout(() => rej(Object.assign(new Error('timeout'), { type: 'timeout' })), 10_000))
+    : real(args));
+  B.c.signalingOk = () => true;          // basi sepanjang waktu
+  B.cut = true;
+  B.c.conn.close();                      // B kehilangan jaringan; A sehat bersama C dan D
+  const lastB = B.c.lastMsgAt;
+  await run(w, lastB + 34_000 - w.clock.now());
+  B.cut = false;                         // jaringan kembali; percobaan yang sedang jalan masih akan habis waktu
+  await run(w, 15_000);
+  assert.equal(B.becomes.length, 0, 'old timeouts are not evidence');
+  assert.equal(B.c.status, 'connected');
+  assert.equal(B.c.hostGen, 0);
+  assert.deepEqual(w.net.ids(), [pid(0)]);
+  assert.equal(A.host.disposed, false, 'healthy host never stepped down');
+  for (const p of [C, D]) assert.equal(p.c.hostGen, 0);
+});
+
+test('round 3: host without network does not pile up probes while one is in flight', () => {
+  const w = makeWorld();
+  const { A } = w.people;
+  startGame(w);
+  let calls = 0;
+  A.host.connect = () => { calls++; return new Promise(() => {}); };   // tidak pernah selesai
+  loseNetwork(w, A, pid(0));
+  w.clock.advance(60_000);
+  assert.ok(calls > 0, 'probed');
+  assert.ok(calls <= 4, `no pile-up (${calls} connects in 60 s)`);
+});
+
+test('round 3: proof from an earlier round does not carry over (backup goes offline at +25 s after valid rounds)', () => {
+  const w = makeWorld();
+  const { A, B, C } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  B.c.signalingOk = () => true;          // basi
+  const lastB = B.c.lastMsgAt, lastC = C.c.lastMsgAt;
+  w.clock.advance(lastB + 25_000 - w.clock.now());   // putaran 20–25 s: g+1/g+2 peer-unavailable, g habis waktu
+  B.cut = true;                          // lalu jaringan B sendiri putus
+  w.clock.advance(lastC + 45_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0, 'last completed round had no fresh proof');
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1]);
+});
+
+test('round 3: signalingOk() stays a precondition (fresh proof alone is not enough when it reports false)', () => {
+  const w = makeWorld();
+  const { A, B, C } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  B.c.signalingOk = () => false;
+  w.clock.advance(C.c.lastMsgAt + 45_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0);
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1]);
+});
+
+test('round 3: proof must come after the g failure (backup network drops mid-round, between g+2 and g)', () => {
+  const w = makeWorld();
+  const { A, B, C } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  const real = B.c.connect;
+  B.c.signalingOk = () => true;          // basi
+  B.c.connect = args => {
+    if (args.hostGen === 0 && B.c.migrating) { B.cut = true; throw Object.assign(new Error('timeout'), { type: 'timeout' }); }
+    return real(args);
+  };
+  w.clock.advance(C.c.lastMsgAt + 45_000 - w.clock.now());
+  assert.equal(B.becomes.length, 0, 'g+1/g+2 answered before B went offline: not fresh proof');
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1]);
+});
+
+test('round 3: a follower finds a host registered while it waits on g (g+1 re-checked after g)', async () => {
+  const w = makeWorld();
+  const { A, B, D } = w.people;
+  startGame(w);
+  const real = D.c.connect;
+  const gDone = [];
+  D.c.connect = args => (args.hostGen === 0
+    ? new Promise((_, rej) => w.clock.setTimeout(() => { gDone.push(w.clock.now()); rej(Object.assign(new Error('timeout'), { type: 'timeout' })); }, 10_000))
+    : real(args));
+  const connectedAt = [];
+  D.c.on('status', s => { if (s === 'connected') connectedAt.push(w.clock.now()); });
+  loseNetwork(w, A, pid(0));
+  const last = B.c.lastMsgAt;
+  await run(w, last + 35_000 - w.clock.now());
+  assert.equal(B.becomes.length, 1);
+  await run(w, 12_000);
+  assert.equal(D.c.status, 'connected');
+  assert.equal(D.c.hostGen, 1);
+  const firstAfter = gDone.find(t => t >= last + 35_000);   // g-wait ending at/after the takeover
+  assert.equal(connectedAt.length, 1);
+  assert.ok(firstAfter && connectedAt[0] - firstAfter <= 500,
+    `found right after its g wait (${connectedAt[0] - firstAfter} ms), not a round later`);
+});
+
+test('round 3: in migrating rounds a hanging higher-gen lookup is abandoned after 4 s (not proof); g keeps its full timeout', async () => {
+  const w = makeWorld();
+  const { A, B, C, D } = w.people;
+  startGame(w);
+  const real = D.c.connect, started = [];
+  // Lookup gen 2 kadang habis waktu 10 s di server PeerJS (bukan peer-unavailable).
+  D.c.connect = args => {
+    started.push({ g: args.hostGen, at: w.clock.now() });
+    return args.hostGen === 2
+      ? new Promise((_, rej) => w.clock.setTimeout(() => rej(Object.assign(new Error('timeout'), { type: 'timeout' })), 10_000))
+      : Promise.resolve().then(() => real(args));
+  };
+  const last = D.c.lastMsgAt;
+  closeHostTab(A);
+  B.c.leave();                          // tidak ada yang mengambil alih: D hanya menjalankan putaran pencarian
+  C.c.leave();
+  await run(w, last + 30_000 - w.clock.now());
+  assert.equal(CLIENT.probeMs, 4000);
+  const r = started.filter(s => s.at >= last + 20_000);
+  const g2 = r.find(s => s.g === 2), next = r[r.indexOf(g2) + 1];
+  assert.ok(g2 && next, JSON.stringify(r));
+  assert.equal(next.g, 0);
+  assert.equal(next.at - g2.at, 4000, 'moved on after 4 s, not 10 s');
+  assert.equal(D.becomes.length, 0);
+});
+
+test('round 3: network drops during a g wait that spans the slow-timer moment → no proof after g → no takeover', async () => {
+  const w = makeWorld();
+  const { A, B, C } = w.people;
+  startGame(w);
+  loseNetwork(w, A, pid(0));
+  B.c.signalingOk = () => true;          // basi
+  const real = B.c.connect, lastB = B.c.lastMsgAt;
+  B.c.connect = args => (args.hostGen === 0
+    ? new Promise((_, rej) => w.clock.setTimeout(() => {
+      if (w.clock.now() >= lastB + 35_000) B.cut = true;   // jaringan B putus tepat sebelum g ini habis waktu
+      rej(Object.assign(new Error('timeout'), { type: 'timeout' }));
+    }, 10_000))
+    : Promise.resolve().then(() => real(args)));
+  await run(w, C.c.lastMsgAt + 46_000 - w.clock.now());
+  assert.ok(B.c.slowDue || B.c.status === 'ended', 'slow timer fired while B was waiting on g');
+  assert.equal(B.becomes.length, 0, 'g+1 before g is not enough: proof after g is required');
+  assert.deepEqual(C.becomes.map(b => b.hostGen), [1]);
 });

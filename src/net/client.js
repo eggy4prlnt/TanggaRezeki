@@ -31,11 +31,15 @@ export const CLIENT = {
                         // dibatasi transport (PeerJS: coba langsung lalu relay), bukan oleh sesi.
   silenceMs: 10000,     // host mengirim PING tiap 2 detik; diam selama ini = putus
   checkMs: 2000,        // interval cek diam
+  probeMs: 4000,        // masa pindah host: percobaan ke hostGen LEBIH TINGGI yang belum selesai dalam waktu ini
+                        // dianggap gagal (bukan bukti). Server PeerJS kadang menjawab ID yang tidak ada dengan habis
+                        // waktu 10 s, bukan peer-unavailable cepat; host baru yang ada terbuka dalam <1–2 s.
 };
 
 export const clientKey = code => 'tr.client.v1.' + code;
 
-const TIMERS = ['attemptTimer', 'retryTimer', 'deadlineTimer', 'watchTimer', 'migrateTimer', 'takeoverTimer', 'slowTimer'];
+const TIMERS = ['attemptTimer', 'retryTimer', 'deadlineTimer', 'watchTimer', 'migrateTimer', 'takeoverTimer', 'slowTimer',
+  'probeTimer'];
 
 export class ClientSession {
   // `signalingOk()` (opsional): true bila jaringan/sinyal kita sendiri hidup (PeerJS: peerSignalingOk). Tanpa ini,
@@ -116,12 +120,14 @@ export class ClientSession {
   _targetGen() { return this._targetGens()[0]; }
 
   // Urutan hostGen yang dicoba dalam satu putaran (gagal → langsung yang berikutnya; semua gagal → tunggu retryMs).
-  // - Masa pindah host (lewat 20 detik): host baru lebih dulu (g+1, g+2), lalu host lama g yang mungkin kembali.
+  // - Masa pindah host (lewat 20 detik): host baru lebih dulu (g+1, g+2), lalu host lama g yang mungkin kembali,
+  //   lalu g+1 sekali lagi: host baru yang terdaftar selama menunggu g (bisa ±10 s) langsung ditemukan, dan
+  //   'peer-unavailable'-nya menjadi bukti segar (sesudah g gagal) bahwa jaringan kita sendiri hidup (R13).
   // - Gabung dengan token (refresh/kembali): g dulu, lalu g+1, g+2 — mungkin game sudah pindah selama pergi.
   // - Selain itu (gabung baru, 20 detik pertama putus): hanya g.
   _targetGens() {
     const g = this.hostGen;
-    if (this.migrating) return [g + 1, g + 2, g];
+    if (this.migrating) return [g + 1, g + 2, g, g + 1];
     if (this.token && this._status === 'connecting') return [g, g + 1, g + 2];
     return [g];
   }
@@ -137,18 +143,41 @@ export class ClientSession {
   _attempt(gens = this._targetGens(), k = 0) {
     this.retryTimer = null;
     if (!this.recovering) return;
+    // Awal putaran: bukti R13 hanya berlaku untuk putaran yang sedang/terakhir selesai (bukti lama dibuang).
+    if (k === 0) {
+      this.hostSilent = false;
+      this.proofBefore = false;  // g+1/g+2 peer-unavailable di putaran ini SEBELUM percobaan g dimulai
+      this.proofAfter = false;   // ... dan SESUDAH percobaan g gagal
+      this.roundSilent = false;  // percobaan g di putaran ini gagal bukan karena peer-unavailable
+      this.gStarted = false;
+    }
+    if (gens[k] === this.hostGen) this.gStarted = true;
     const id = ++this.attemptNo;
     const fail = err => {
       if (id !== this.attemptNo || !this.recovering) return;
-      // Bukti host lama hilang: hanya 'peer-unavailable' untuk hostGen saat ini. Gagal lain menghapus bukti itu.
-      if (gens[k] === this.hostGen) {
-        this.hostGone = err?.type === 'peer-unavailable';
-        if (!this.hostGone) this.hostSilent = true; // habis waktu/galat: host mungkin hidup tapi tak terjangkau
+      const gen = gens[k], unavailable = err?.type === 'peer-unavailable';
+      // g+1/g+2 menjawab 'peer-unavailable' = perjalanan pulang-pergi ke server signaling yang segar. Bukti dihitung
+      // hanya bila mengapit percobaan g: satu sebelum g dimulai dan satu sesudah g gagal — jaringan kita hidup
+      // sepanjang percobaan g, jadi kegagalan g bukan karena kita.
+      if (gen > this.hostGen && unavailable) {
+        if (!this.gStarted) this.proofBefore = true;
+        else if (this.roundSilent) this.proofAfter = true;
+      }
+      if (gen === this.hostGen) {
+        // Bukti host lama hilang (jalur cepat): 'peer-unavailable' untuk hostGen saat ini. Gagal lain menghapusnya.
+        this.hostGone = unavailable;
+        if (!unavailable) this.roundSilent = true; // habis waktu/galat: host mungkin hidup tapi tak terjangkau
         if (this.hostGone && this.takeoverDue && this._takeOver()) return;
+      }
+      if (k + 1 >= gens.length) {
+        // Putaran selesai. R13: host 'diam' hanya bila DI PUTARAN INI g gagal (bukan peer-unavailable) dan bukti
+        // jaringan kita hidup ada sebelum dan sesudah percobaan g itu.
+        this.hostSilent = this.proofBefore && this.roundSilent && this.proofAfter;
         if (this.slowDue && this._slowTakeOver()) return;
       }
       this.attemptNo++;
       this._clear('attemptTimer');
+      this._clear('probeTimer');
       this._dropPending();
       if (k + 1 < gens.length) return this._attempt(gens, k + 1);
       this.retryTimer = this.clock.setTimeout(() => this._attempt(), CLIENT.retryMs);
@@ -158,12 +187,21 @@ export class ClientSession {
     // Connect berupa Promise dibatasi waktunya oleh transport sendiri; batas total tetap deadlineTimer.
     let r;
     try { r = this.connect({ code: this.code, hostGen: gens[k] }); } catch (e) { return fail(e); }
-    if (r && typeof r.then === 'function') r.then(conn => this._opened(id, conn), fail);
-    else this._opened(id, r);
+    if (r && typeof r.then === 'function') {
+      if (this.migrating && gens[k] > this.hostGen) {
+        this._clear('probeTimer');
+        this.probeTimer = this.clock.setTimeout(() => {
+          this.probeTimer = null;
+          fail(Object.assign(new Error('probe timeout'), { type: 'probe_timeout' })); // koneksi telat ditutup _opened
+        }, CLIENT.probeMs);
+      }
+      r.then(conn => this._opened(id, conn), fail);
+    } else this._opened(id, r);
   }
 
   _opened(id, conn) {
     if (id !== this.attemptNo || !this.recovering) { conn?.close?.(); return; }
+    this._clear('probeTimer');
     if (!conn) return this.attemptFail();
     this.pending = conn;
     this.attemptTimer = this.clock.setTimeout(() => { this.attemptTimer = null; this.attemptFail(); }, CLIENT.welcomeMs);
@@ -236,9 +274,10 @@ export class ClientSession {
     }, at(slowTakeoverDelayMs(rank)));
   }
 
-  // R13: percobaan ke hostGen ini gagal karena habis waktu/galat (bukan peer-unavailable) dan sinyal kita sendiri
-  // tersambung → host kemungkinan kehilangan jaringan; ambil alih. Sinyal sendiri mati → tunggu (dicek lagi tiap
-  // kegagalan berikutnya), sampai batas 60 detik.
+  // R13: di putaran percobaan terakhir yang selesai, hostGen ini gagal karena habis waktu/galat (bukan
+  // peer-unavailable) DAN g+1/g+2 menjawab peer-unavailable sebelum dan sesudahnya (jaringan kita hidup sepanjang), dan signalingOk()
+  // (syarat tambahan, tidak cukup sendirian) → host kemungkinan kehilangan jaringan; ambil alih. Bila timer jatuh di
+  // tengah putaran atau buktinya belum ada → tunggu; dicek lagi di akhir tiap putaran, sampai batas 60 detik.
   _slowTakeOver() {
     if (!this.hostSilent || !this.signalingOk()) return false;
     return this._takeOver();

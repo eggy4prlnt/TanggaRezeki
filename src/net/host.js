@@ -29,6 +29,7 @@ export const HOST = {
   afkTurns: 2,        // giliran diam berturut-turut sebelum autopilot
   backups: 2,         // jumlah host cadangan
   probeWaitMs: 10000, // R13: tunggu WELCOME dari hostGen lebih tinggi paling lama ini
+  probeCapMs: 30000,  // R13: probe yang connect-nya tak kunjung selesai dianggap selesai setelah ini
 };
 
 const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
@@ -43,6 +44,8 @@ export class HostSession {
     Object.assign(this, { transport, storage, clock, rand, botDelayMs, connect });
     this.lastHumanAt = clock.now();  // pesan terakhir dari klien manusia mana pun
     this.nextProbeAt = 0;
+    this.probesInFlight = 0;
+    this.probeCapAt = 0;
     this.listeners = {};
     this.conns = new Set();       // { conn, seat: seatObj|null, lastSeen, dead }
     this.timer = null;            // timer pending (bot atau batas waktu manusia)
@@ -495,16 +498,21 @@ export class HostSession {
   _maybeProbe(now) {
     const s = this._state;
     if (!this.connect || !s || s.over || now < this.nextProbeAt || now - this.lastHumanAt < HOST.dropMs) return;
+    if (this.probesInFlight > 0 && now < this.probeCapAt) return; // probe sebelumnya belum selesai: jangan menumpuk
     if (!this.seats.some((seat, i) => !seat.bot && !seat.kicked && i !== this.hostSeat)) return;
     this.nextProbeAt = now + MIGRATION.hostProbeMs;
+    this.probesInFlight = 0;
+    this.probeCapAt = now + HOST.probeCapMs; // pengaman bila connect transport tidak pernah selesai
     const me = this.seats[this.hostSeat];
     for (const g of [this.hostGen + 1, this.hostGen + 2]) {
+      let settled = false;
+      const settle = () => { if (!settled) { settled = true; this.probesInFlight--; } };
       const onConn = conn => {
-        if (!conn) return;
-        if (this.disposed) return conn.close();
+        if (!conn) return settle();
+        if (this.disposed) { settle(); return conn.close(); }
         let done = false;
-        const t = this.clock.setTimeout(() => { done = true; conn.close(); }, HOST.probeWaitMs);
-        conn.onClose(() => { done = true; this.clock.clearTimeout(t); });
+        const t = this.clock.setTimeout(() => { done = true; conn.close(); settle(); }, HOST.probeWaitMs);
+        conn.onClose(() => { done = true; this.clock.clearTimeout(t); settle(); });
         conn.onMessage(m => {
           if (done || m?.type !== MSG.WELCOME) return;
           const gen = typeof m.hostGen === 'number' ? m.hostGen : g;
@@ -515,9 +523,10 @@ export class HostSession {
         });
         conn.send({ type: MSG.HELLO, version: VERSION, name: me.name, avatar: me.avatar, token: me.token, hostGen: g });
       };
+      this.probesInFlight++;
       let r;
-      try { r = this.connect({ code: this.code, hostGen: g }); } catch { continue; }
-      if (r && typeof r.then === 'function') r.then(onConn, () => {}); else onConn(r);
+      try { r = this.connect({ code: this.code, hostGen: g }); } catch { settle(); continue; }
+      if (r && typeof r.then === 'function') r.then(onConn, settle); else onConn(r);
     }
   }
 
