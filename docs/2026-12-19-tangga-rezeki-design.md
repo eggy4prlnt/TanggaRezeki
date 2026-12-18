@@ -37,7 +37,6 @@ Ukuran keberhasilan: sekelompok teman (sampai 10 orang) bisa membuka satu link, 
 - Optimasi HP/tablet. Target utama laptop/PC; HP cukup "tidak rusak parah", tidak wajib nyaman.
 - Akun, login, statistik di cloud, daftar teman.
 - Daftar lobby publik. Masuk room hanya lewat kode/link.
-- Pindah host otomatis ke pemain lain (host migration). Yang ada: host yang refresh/putus sebentar bisa kembali dan game lanjut (lihat §6.6).
 - Rilis bertahap. **Semua fitur di dokumen ini dirilis sekaligus** dalam satu versi; tidak ada tenggat yang ditetapkan.
 - Server game sendiri. Semua statis; tidak ada backend wajib.
 
@@ -133,13 +132,15 @@ Semua ini sudah berjalan di preview dan menjadi acuan:
 ### 6.5 Bergabung di tengah game
 **[keputusan builder-awal]** Tidak bisa. Pemain baru hanya bisa masuk saat lobby. Pemain lama yang putus bisa kembali ke kursinya.
 
-### 6.6 Host putus atau refresh
-Game **harus bisa lanjut** kalau host tidak sengaja refresh atau koneksinya putus sebentar.
+### 6.6 Host putus, refresh, atau pergi
+Game **harus tetap berjalan** walaupun host refresh, putus sebentar, **atau pergi sama sekali** (keputusan pemilik, 19 Des 2026: pakai pindah host otomatis).
 - Browser host menyimpan **seluruh state asli** (termasuk kartu di tangan semua pemain, tumpukan kartu, keadaan pengacak, pengaturan room, token sesi pemain) ke penyimpanan lokal browser setiap kali ada aksi. Karena itu state game harus bisa diserialisasi penuh sejak awal.
 - Setelah refresh, host otomatis memakai ulang ID room yang sama dan memulihkan game dari simpanan itu.
-- Selama host belum kembali, pemain lain melihat layar **"Host menyambung ulang…"** dan tetap tersambung/menunggu, tidak dikeluarkan.
-- **[keputusan builder-awal]** Kalau host tidak kembali dalam ±2 menit, game berakhir untuk semua dengan pesan jelas. Tidak ada pindah host ke pemain lain.
-- Game yang tersimpan di browser host juga bisa dilanjutkan kalau host menutup tab lalu membukanya lagi dalam batas waktu itu.
+- Selama host belum kembali, pemain lain melihat layar **"Host menyambung ulang…"** dan tetap menunggu, tidak dikeluarkan.
+- **Pindah host otomatis**: host terus mengirim salinan state lengkap ke **dua host cadangan** (pemain manusia yang tersambung, urut sesuai waktu bergabung). Kalau host tidak kembali dalam **20 detik**, cadangan pertama mengambil alih dan semua pemain otomatis menyambung ke host baru. Kalau cadangan pertama juga tidak ada, cadangan kedua mengambil alih 10 detik kemudian. Setelah pindah, host baru langsung memilih cadangan baru.
+- Kursi host lama dimainkan autopilot. Kalau host lama kembali, dia masuk sebagai pemain biasa ke kursinya.
+- Kalau tidak ada pemain manusia yang tersisa untuk menjadi host, atau tidak ada host yang bisa dihubungi dalam 60 detik, game berakhir untuk semua dengan pesan jelas.
+- Konsekuensi yang diterima pemilik: host dan host cadangan secara teknis bisa melihat kartu semua pemain lewat devtools.
 
 ## 7. Pengaturan Room (diatur host di lobby)
 

@@ -25,7 +25,7 @@
 - Senggolan: bidak lama mundur **2** (tidak berlaku di petak 1). Petak akhir harus pas; kelebihan memantul.
 - Santet mundur **6**, Pinjol (jebakan) mundur **10**, Tilang **1** giliran (nilai intensitas Normal).
 - AFK: **2** giliran berturut-turut tanpa aksi → autopilot tanpa menunggu timer penuh.
-- Host putus/refresh: game lanjut; pemain menunggu di layar "Host menyambung ulang…"; host tidak kembali dalam **120 detik** → game berakhir untuk semua.
+- Host putus/refresh: game lanjut; pemain menunggu di layar "Host menyambung ulang…". Host tidak kembali dalam **20 detik** → **cadangan pertama** mengambil alih (cadangan kedua +10 detik). Host mengirim state lengkap ke **2** cadangan (manusia tersambung, urut waktu gabung). Tidak ada host terjangkau dalam **60 detik** atau tidak ada manusia tersisa → game berakhir. ID peer host: `PEER_PREFIX + code + '-' + hostGen` (hostGen mulai 0, naik 1 tiap pindah host).
 - Pemain baru tidak bisa masuk di tengah game; pemain lama kembali ke kursinya lewat token sesi.
 - Bawaan pengaturan room: papan 100, Rezeki Mati, Syarat pensiun Mati, Generasi 1, Properti Mati, Intensitas Normal, Waktu giliran 30, Batas waktu Bebas.
 - Properti atau Syarat pensiun Lengkap menyala → Rezeki ikut menyala otomatis.
@@ -37,6 +37,7 @@
 2. **Pemain yang sedang ditunggu putus** (gilirannya, atau dia target serangan yang harus menangkis): host tidak macet; autopilot atau timeout menyelesaikannya. → tes di Task 9 (`disconnected defender resolves by timeout`).
 3. **Gabung yang ditolak**: room penuh, nama sama, password salah, versi beda, atau game sudah mulai → pemain melihat alasan jelas dalam Bahasa Indonesia, bukan layar kosong. → tes di Task 9 (`join rejections`).
 4. **Rantai efek di satu langkah** (Nasib memindahkan ke tangga → ujungnya kepala ular → jebakan → senggolan; atau bolak-balik antar petak Nasib): selesai tanpa loop tak berujung dan tanpa lompat ke luar 1..ukuran papan. → tes di Task 3 (`chain terminates`).
+6. **Pindah host saat ada aksi yang sedang dikirim**: aksi yang sudah diterapkan host lama (dan sudah ada di salinan cadangan) tidak diterapkan dua kali; aksi yang belum sampai boleh hilang dan pemain cukup mengulang. Tidak pernah ada dua host aktif sekaligus. → tes di Task 10b (`no double host`, `no double apply`).
 5. **Batas waktu habis di tengah rantai keputusan** (misalnya saat menunggu tawaran beli): game tidak berakhir di tengah efek; berakhir setelah giliran itu selesai, dengan skor. → tes di Task 7 (`time up waits for turn end`).
 
 ---
@@ -382,7 +383,7 @@ test('preset', () => {
 **Interfaces:**
 - `config.js`: `VERSION = '1.0.0'`, `PEER_PREFIX = 'tangga-rezeki-v1-'`, `ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }]` plus komentar cara menambah TURN.
 - `view.js`: `viewFor(state, seat) → state` (tangan orang lain jadi `{count}`, `deck`/`discard` jadi jumlah), `eventsFor(events, seat)` (`card_gain.card` jadi `null` untuk selain pemiliknya).
-- `protocol.js`: `newRoomCode(rand) → string`, `MSG` konstanta. Klien→host: `HELLO{version,name,avatar,token?,password?}`, `INTENT{action}`, `READY{ready}`, `CHAT{text}`, `REACT{emoji}`, `PONG`. Host→klien: `WELCOME{seat,token,code}`, `REJECT{reason}` (`'penuh'|'nama_dipakai'|'password_salah'|'versi_beda'|'sudah_mulai'`), `LOBBY{seats,settings,notes}`, `STATE{seq,state,events}`, `CHAT`, `REACT`, `PING`, `END{reason}`.
+- `protocol.js`: `newRoomCode(rand) → string`, `MSG` konstanta. Klien→host: `HELLO{version,name,avatar,token?,password?}`, `INTENT{action}`, `READY{ready}`, `CHAT{text}`, `REACT{emoji}`, `PONG`. Host→klien: `WELCOME{seat,token,code}`, `REJECT{reason}` (`'penuh'|'nama_dipakai'|'password_salah'|'versi_beda'|'sudah_mulai'`), `LOBBY{seats,settings,notes}`, `STATE{seq,state,events,hostGen,succession}` (`succession` = kursi cadangan berurutan), `BACKUP{snapshot}` (hanya ke 2 cadangan teratas; `snapshot` = objek yang sama dengan simpanan `tr.host.v1`), `CHAT`, `REACT`, `PING`, `END{reason}`.
 - `transport-memory.js`: `createMemoryNet() → { hostTransport, connect(): Conn }`; `Transport = { onConnection(cb) }`, `Conn = { send(msg), onMessage(cb), onClose(cb), close() }`.
 - `host.js`: `new HostSession({ transport, storage, clock, rand, hostPlayer, code })` dengan metode `setSettings(s)`, `addBot()`, `removeSeat(seat)`, `kick(seat)`, `start()`, `localIntent(action)`, `on(event, cb)` (`'lobby'|'state'|'chat'|'react'|'end'`), `static restore({ transport, storage, clock, rand }) → HostSession|null`. `storage = { get(k), set(k,v), remove(k) }`, `clock = { now(), setTimeout(fn,ms), clearTimeout(id) }`.
 
@@ -398,6 +399,7 @@ test('preset', () => {
   - `reconnect with token keeps seat`: klien putus lalu `HELLO{token}` → `WELCOME` dengan kursi yang sama, `autopilot` mati.
   - `saves after every action`: `storage.get('tr.host.v1')` berisi `{code, savedAt, state, seats, tokens, settings, elapsedMs}` yang terbaru.
   - `restore re-issues pending decision`: simpan saat `pending.kind==='buy_prop'`, buat host baru dengan `HostSession.restore`, klien tersambung ulang → menerima `STATE` dengan pending yang sama, timer dimulai ulang, aksi `DECIDE` hanya diterapkan sekali.
+  - `backup snapshots`: 2 manusia tersambung pertama (selain host) menerima `BACKUP` setelah setiap aksi; yang lain tidak; `succession` di `STATE` sesuai urutan gabung dan berubah saat cadangan putus.
   - `restore refuses stale save`: `savedAt` > 120 detik lalu → `restore` mengembalikan `null` dan menghapus simpanan.
   - `time limit`: `timeLimitMin: 30` → setelah `elapsedMs` mencapai 30 menit (jam palsu), host mengirim `TIME_UP`.
   - `ping drop`: klien tidak membalas `PING` selama 20 detik → dianggap putus (kursi ke autopilot saat gilirannya).
@@ -417,15 +419,41 @@ test('preset', () => {
 - Consumes: Task 9 (`protocol`, `HostSession`, `transport-memory`).
 - Produces:
   - `new ClientSession({ connect, storage, clock })` dengan `join({code, name, avatar, password})`, `intent(action)`, `chat(text)`, `react(emoji)`, `on('status'|'lobby'|'state'|'chat'|'react'|'end'|'reject', cb)`. Status: `'connecting'|'connected'|'host_reconnecting'|'ended'`. Token disimpan di `storage` dengan kunci `tr.client.v1.<CODE>`.
-  - `transport-peer.js`: `peerHostTransport(code) → Promise<Transport>` (Peer dengan id `PEER_PREFIX + code`; bila `unavailable-id`, coba lagi tiap 2 detik sampai 60 detik — PeerJS butuh waktu melepas id lama setelah host refresh), `peerConnect(code) → Promise<Conn>` (`reliable: true`; bila gagal dan ada TURN di `ICE_SERVERS`, coba sekali lagi dengan `iceTransportPolicy: 'relay'`). PeerJS diambil dari `window.Peer` (importmap/skrip CDN).
+  - `transport-peer.js`: `peerHostTransport(code, hostGen) → Promise<Transport>` (Peer dengan id `PEER_PREFIX + code + '-' + hostGen`; bila `unavailable-id`, coba lagi tiap 2 detik sampai 60 detik — PeerJS butuh waktu melepas id lama setelah host refresh), `peerConnect(code, hostGen) → Promise<Conn>` (`reliable: true`; bila gagal dan ada TURN di `ICE_SERVERS`, coba sekali lagi dengan `iceTransportPolicy: 'relay'`). PeerJS diambil dari `window.Peer` (importmap/skrip CDN).
 
-- [ ] **Step 1: Tes gagal** (`tests/client.test.mjs`, transport memori): `host_reconnecting` muncul saat koneksi ke host putus; klien mencoba lagi tiap 3 detik; host baru (dipulihkan) menerima → status kembali `connected` dengan kursi sama; tidak tersambung 120 detik → `ended`. `REJECT` diteruskan ke `on('reject')`.
+- [ ] **Step 1: Tes gagal** (`tests/client.test.mjs`, transport memori): `host_reconnecting` muncul saat koneksi ke host putus; klien mencoba lagi tiap 3 detik; host baru (dipulihkan) menerima → status kembali `connected` dengan kursi sama; tidak tersambung 60 detik → `ended`. (Pindah host ada di Task 10b.) `REJECT` diteruskan ke `on('reject')`.
 
 - [ ] **Step 2: FAIL.  Step 3: Implementasi.  Step 4: PASS.**
 
 - [ ] **Step 5: Uji manual PeerJS** dengan halaman uji sementara `tools/net-check.html` (dua tab: satu host, satu klien; tampilkan log pesan). Hasil yang diharapkan: klien gabung dengan kode, host refresh → klien menampilkan `host_reconnecting` lalu `connected` lagi. Hapus halaman uji setelah UI Task 13 bisa melakukan hal yang sama.
 
 - [ ] **Step 6: Commit** `feat(net): client session and PeerJS transport`
+
+---
+
+### Task 10b: Pindah host otomatis
+
+**Files:**
+- Create: `src/net/migration.js`, `tests/migration.test.mjs`
+- Modify: `src/net/host.js`, `src/net/client.js`
+
+**Interfaces:**
+- Consumes: `HostSession`, `ClientSession`, `BACKUP`/`succession`/`hostGen` (Task 9–10).
+- Produces: `HostSession.fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen }) → HostSession`; di `ClientSession` status tambahan `'host_migrating'` dan event `on('become_host', ({snapshot, hostGen}) => …)` yang dipakai UI untuk membuat host baru di browser itu; `migration.js`: `takeoverDelayMs(rank) → 20000 + 10000 × rank`, `nextHostGen(g) → g + 1`.
+
+- [ ] **Step 1: Tes gagal** (`tests/migration.test.mjs`, transport memori yang mendukung banyak ID peer + jam palsu; host A, klien B (cadangan 1), C (cadangan 2), D):
+  - `takeover after 20s`: A ditutup → B, C, D `host_reconnecting`; pada 20 detik B menjadi host `hostGen 1` dari snapshot terakhir; C dan D tersambung ke B dengan kursi sama; `STATE` berikutnya punya `seq` lebih besar dan state sama dengan snapshot; kursi A `autopilot`.
+  - `refresh within 20s keeps original host`: A dipulihkan (`HostSession.restore`) di detik 10 → semua kembali ke A, tidak ada pindah host.
+  - `second backup takes over`: A dan B hilang → C mengambil alih di 30 detik.
+  - `old host returns as player`: setelah B jadi host, A dimuat ulang → A mencoba `hostGen 1` lebih dulu, berhasil, masuk sebagai klien ke kursinya (autopilot mati).
+  - `no double host`: host lama yang kembali tidak pernah ikut membuka `hostGen 0` kalau `hostGen 1` hidup; klien hanya menerima `STATE` dari satu host (yang `hostGen`-nya tertinggi).
+  - `no double apply`: aksi yang sudah ada di snapshot tidak diterapkan ulang oleh host baru.
+  - `no humans left`: semua manusia selain host putus lalu host pergi → setelah 60 detik semua klien `ended`; game dengan hanya host + bot yang host-nya pergi juga berakhir.
+  - `new host picks new backups`: setelah B jadi host, C dan D menerima `BACKUP`.
+
+- [ ] **Step 2: FAIL.  Step 3: Implementasi.  Step 4: PASS.**
+- [ ] **Step 5: Uji manual PeerJS** dengan `tools/net-check.html` (3 tab): tutup tab host → dalam ±20 detik tab cadangan menjadi host dan tab ketiga lanjut.
+- [ ] **Step 6: Commit** `feat(net): automatic host migration`
 
 ---
 
@@ -483,12 +511,12 @@ test('preset', () => {
   - **Menu**: nama (disimpan lokal), pilih avatar/warna, **Buat Room**, **Gabung Room** (kode), **Main Lawan Bot**, **📖 Panduan**, **⚙️ Pengaturan**. Membuka `?room=KODE` langsung mengisi form gabung.
   - **Lobby**: kode room besar + tombol salin link (`location.origin + location.pathname + '?room=' + code`), daftar kursi (tambah/hapus bot, keluarkan pemain: host saja), panel pengaturan §7 dengan tombol preset 🏃 Kilat / 🎲 Normal / 🏠 Seumur Hidup, catatan dari `normalize` (mis. "Rezeki otomatis nyala karena Properti aktif"), chat, tombol Siap (pemain) / Mulai (host, aktif bila ≥2 peserta). Pemain non-host melihat pengaturan tanpa bisa mengubah.
   - **Layar akhir**: peringkat dengan rincian skor (`scoreOf.parts`), penghargaan, **Main Lagi** (kembali ke lobby yang sama dengan pengaturan sama) dan **Keluar**.
-  - **Overlay "Host menyambung ulang…"** dengan hitung mundur 120 detik saat status `host_reconnecting`; `ended` → pesan "Host tidak kembali. Game berakhir." + tombol ke menu.
+  - **Overlay "Host menyambung ulang…"** saat status `host_reconnecting`, berganti "Pindah host ke <nama>…" saat `host_migrating`; toast "<nama> sekarang jadi host" setelah pindah; `become_host` → browser ini membuat `HostSession.fromBackup` dengan transport PeerJS `hostGen` baru dan UI tetap di layar game; `ended` → pesan "Host tidak bisa dihubungi. Game berakhir." + tombol ke menu.
   - **Pesan penolakan** (`REJECT`): `penuh` → "Room sudah penuh", `nama_dipakai` → "Nama itu sudah dipakai di room ini", `password_salah` → "Password salah", `versi_beda` → "Versi game kamu beda dengan host. Refresh halaman dulu", `sudah_mulai` → "Game sudah mulai".
   - **Host refresh**: saat `app.js` dimuat dan `HostSession.restore` mengembalikan sesi, langsung masuk ke game yang dipulihkan.
 
 - [ ] **Step 1: Implementasi.**
-- [ ] **Step 2: Verifikasi manual 2 browser** (Edge + Chrome, atau dua profil): buat room, gabung lewat link, ubah preset (klien melihat perubahan), mulai, main beberapa giliran, **refresh host di tengah dialog beli** → klien melihat overlay lalu game lanjut dengan dialog yang sama; tutup tab host selama >120 detik → klien melihat pesan berakhir.
+- [ ] **Step 2: Verifikasi manual 2 browser** (Edge + Chrome, atau dua profil): buat room, gabung lewat link, ubah preset (klien melihat perubahan), mulai, main beberapa giliran, **refresh host di tengah dialog beli** → klien melihat overlay lalu game lanjut dengan dialog yang sama; **tutup tab host** → dalam ±20 detik browser cadangan menjadi host dan game lanjut; buka lagi tab host lama → dia masuk sebagai pemain.
 - [ ] **Step 3: Commit** `feat(ui): menu, lobby, end screen, host reconnect overlay`
 
 ---
