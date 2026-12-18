@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Cek jaringan — Tangga Rezeki (sementara)</title>
+<!-- Halaman uji sementara Task 10: hapus setelah UI Task 13 bisa melakukan hal yang sama. -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #fafafa; }
+  #status { font-size: 22px; font-weight: 700; margin: 8px 0; }
+  #log { font: 12px ui-monospace, monospace; white-space: pre-wrap; background: #fff; border: 1px solid #ccc; padding: 8px; height: 60vh; overflow: auto; }
+  button { margin-right: 6px; }
+</style>
+</head>
+<body>
+<h1>Cek jaringan PeerJS</h1>
+<p>Host: <code>?role=host&amp;code=ABC234</code> — Klien: <code>?role=client&amp;code=ABC234&amp;name=Ani</code></p>
+<div id="status">…</div>
+<div id="controls"></div>
+<div id="log"></div>
+<script type="module" src="./net-check.js"></script>
+</body>
+</html>

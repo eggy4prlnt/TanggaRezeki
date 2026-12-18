@@ -5,6 +5,8 @@
 // Host → klien: WELCOME{seat,token,code} (dikirim ulang bila nomor kursi bergeser di lobby),
 //               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,succession,timerMs,online},
 //               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason}.
+import { PEER_PREFIX } from '../config.js';
+
 export const MSG = Object.freeze({
   HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
   WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', BACKUP: 'BACKUP', PING: 'PING', END: 'END',
@@ -30,4 +32,9 @@ export function newToken(rand) {
   let s = '';
   for (let i = 0; i < 24; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
   return s;
+}
+
+// ID peer host di PeerJS: PEER_PREFIX + kode + '-' + hostGen (hostGen naik 1 tiap pindah host).
+export function hostPeerId(code, hostGen = 0) {
+  return PEER_PREFIX + code + '-' + hostGen;
 }
