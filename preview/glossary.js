@@ -1,0 +1,87 @@
+// glossary.js — keterangan petak saat disorot (tileTip) + panel "Panduan Simbol"
+import { PHASES, phaseOf, LADDERS, SNAKES, JURUS_TILES, NASIB_TILES, TILE_ICONS, JURUS, NASIB } from './data.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ICON_NAMES = { 1: 'Lahir — titik mulai', 16: 'Mulai sekolah', 31: 'Mulai kuliah', 46: 'Mulai kerja', 66: 'Menikah', 86: 'Mulai pensiun', 100: 'Pensiun dengan tenang' };
+
+// isi tooltip untuk satu petak. state (opsional) dipakai untuk jebakan & bidak di petak itu
+export function tileTip(n, state){
+  const ph = phaseOf(n), lines = [];
+  const lad = LADDERS.find(l => l.from === n), ladTop = LADDERS.find(l => l.to === n);
+  const sn = SNAKES.find(s => s.from === n), snTail = SNAKES.find(s => s.to === n);
+  if (n === 100) lines.push(['🏖️', 'Pensiun', 'Tujuan akhir. Harus pas, kelebihan langkah memantul mundur.']);
+  else if (TILE_ICONS[n]) lines.push([TILE_ICONS[n], ICON_NAMES[n], 'Awal fase ' + ph.name + '.']);
+  if (lad) lines.push(['🪜', 'Tangga: ' + lad.title, `${lad.text} Naik ke petak ${lad.to}.`]);
+  if (ladTop) lines.push(['⬆️', 'Ujung tangga', `Tujuan tangga "${ladTop.title}" dari petak ${ladTop.from}.`]);
+  if (sn) lines.push(['🐍', 'Ular: ' + sn.title, `${sn.text} Turun ke petak ${sn.to}.`]);
+  if (snTail) lines.push(['⬇️', 'Ekor ular', `Ujung ular "${snTail.title}" dari petak ${snTail.from}.`]);
+  if (JURUS_TILES.includes(n)) lines.push(['🃏', 'Petak Jurus', 'Dapat 1 kartu Jurus (maks. 3 di tangan).']);
+  if (NASIB_TILES.includes(n)) lines.push(['❓', 'Petak Nasib', 'Ambil kartu Nasib, lalu lempar dadu untuk hasilnya.']);
+  if (state){
+    const trap = state.traps[n];
+    if (trap != null) lines.push(['📱', 'Jebakan Pinjol', `Dipasang ${state.players[trap].name}. Yang mendarat mundur 10 (kecuali pemasangnya).`]);
+    const here = state.players.filter(p => p.pos === n);
+    if (here.length) lines.push(['👥', 'Di sini', here.map(p => `<span style="color:${p.color}">●</span> ${esc(p.name)}`).join(', ')]);
+  }
+  if (!lines.length) lines.push(['▫️', 'Petak biasa', 'Tidak ada kejadian khusus. Kalau ada bidak lain di sini, mereka terdorong mundur 2 (senggolan).']);
+  return `<div class="tt-head"><b>Petak ${n}</b><span style="background:${ph.color}">${ph.name}</span></div>` +
+    lines.map(([i, t, d]) => `<div class="tt-row"><i>${i}</i><div><b>${esc(t)}</b><small>${d}</small></div></div>`).join('');
+}
+
+// ── panel Panduan Simbol ──
+const root = document.createElement('div');
+root.id = 'guide'; root.className = 'hidden';
+document.body.appendChild(root);
+
+const row = (icon, title, desc, extra = '') => `<div class="g-row"><i ${extra}>${icon}</i><div><b>${title}</b><small>${desc}</small></div></div>`;
+function render(tab){
+  const tabs = [['petak', 'Petak'], ['ular', 'Ular & Tangga'], ['jurus', 'Kartu Jurus'], ['nasib', 'Kartu Nasib'], ['aturan', 'Aturan']];
+  let body = '';
+  if (tab === 'petak'){
+    body = `<h3>Simbol di papan</h3>
+      ${row('🍼', 'Lahir (petak 1)', 'Semua pemain mulai dari sini.')}
+      ${row('🏖️', 'Pensiun (petak 100)', 'Tujuan akhir, ditandai gapura PENSIUN. Harus pas.')}
+      ${row('🃏', 'Petak Jurus', 'Tumpukan kartu hijau-ungu. Dapat 1 kartu Jurus. Petak: ' + JURUS_TILES.join(', ') + '.')}
+      ${row('❓', 'Petak Nasib', 'Tanda tanya kuning melayang. Kartu kejadian + lempar dadu. Petak: ' + NASIB_TILES.join(', ') + '.')}
+      ${row('📱', 'Jebakan Pinjol', 'HP merah melayang, dipasang lewat kartu Sebar Pinjol. Yang mendarat mundur 10.')}
+      ${row('🎲', 'Dadu', 'Satu dadu (1–6) dilempar di dekat bidak yang jalan.')}
+      <h3>Fase hidup (warna petak)</h3>
+      ${PHASES.map((p, i) => row(Object.values(TILE_ICONS)[i] || '•', `${p.name} (${p.from}–${p.to})`,
+        ['Posyandu di pinggir papan.', 'SD Negeri di pinggir papan.', 'Kampus di pinggir papan.', 'Gedung kantor di pinggir papan.', 'Tenda kondangan di pinggir papan.', 'Pos ronda di pinggir papan.'][i],
+        `class="sw" style="background:${p.color}"`)).join('')}`;
+  }
+  if (tab === 'ular'){
+    body = `<h3>🪜 Tangga (naik)</h3>${LADDERS.map(l => row('🪜', `${l.title} · ${l.from} → ${l.to}`, l.text)).join('')}
+      <h3>🐍 Ular (turun)</h3>${SNAKES.map(s => row('🐍', `${s.title} · ${s.from} → ${s.to}`, s.text + ' Kena ular = dapat 1 kartu Jurus hiburan.')).join('')}`;
+  }
+  if (tab === 'jurus'){
+    const kinds = { attack: 'Dipakai di giliranmu ke 1 lawan, sebelum lempar dadu.', self: 'Dipakai di giliranmu untuk dirimu sendiri.', defense: 'Dipakai saat kamu diserang.' };
+    body = `<p class="g-note">Maks. 3 kartu di tangan, 1 kartu per giliran. Kartu lawan rahasia.</p>` +
+      Object.entries(JURUS).map(([k, j]) => row(j.icon, `${j.name} <em style="background:${j.color}">${j.tag}</em>`, `${j.desc} ${kinds[j.kind]}`, `style="background:${j.bg}"`)).join('');
+  }
+  if (tab === 'nasib'){
+    body = `<p class="g-note">Mendarat di petak ❓ → ambil 1 kartu acak, lalu lempar dadu.</p>` +
+      NASIB.map(c => row('❓', c.title, c.text + '<br>' + c.rows.map(r => `<span class="g-roll">${r[0] === r[1] ? r[0] : r[0] + '–' + r[1]}</span> ${r[2]}`).join('<br>'))).join('');
+  }
+  if (tab === 'aturan'){
+    body = `${row('🎯', 'Menang', 'Pemain pertama yang mendarat pas di petak 100.')}
+      ${row('↩️', 'Mantul', 'Kalau angka dadu melebihi 100, sisa langkah berjalan mundur.')}
+      ${row('💥', 'Senggolan', 'Mendarat di petak yang sudah ada bidaknya: bidak lama terdorong mundur 2.')}
+      ${row('🚓', 'Ditilang', 'Kehilangan 1 giliran. Tanda "ditilang" muncul di daftar pemain.')}
+      ${row('↩️', 'Jalan mundur', 'Dari kartu Putar Balik / Salah Jalan. Tanda "mundur" muncul di daftar pemain.')}
+      ${row('🤝', 'Tangkis', 'Orang Dalam membatalkan serangan, Ruqyah memantulkannya ke pengirim.')}
+      ${row('⏱️', 'Waktu giliran', '30 detik. Kalau habis, dadu dilempar otomatis.')}`;
+  }
+  root.innerHTML = `<div class="sbox gbox stick">
+    <div class="shead"><h2>📖 Panduan Simbol</h2><button class="stick sm" id="gClose" aria-label="Tutup">✕</button></div>
+    <div class="seg gtabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
+    <div class="gbody">${body}</div>
+    <p class="g-note">Tips: arahkan mouse ke petak, ular, tangga, atau bangunan di papan untuk melihat keterangannya.</p>
+  </div>`;
+  root.querySelector('#gClose').onclick = close;
+  root.querySelectorAll('.gtabs button').forEach(b => b.onclick = () => render(b.dataset.t));
+}
+export function open(tab = 'petak'){ render(tab); root.classList.remove('hidden'); }
+export function close(){ root.classList.add('hidden'); }
+root.addEventListener('click', e => { if (e.target === root) close(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !root.classList.contains('hidden')) close(); });

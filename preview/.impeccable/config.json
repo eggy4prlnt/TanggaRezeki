@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "tangga-rezeki/preview/style.css"
+        ],
+        "createdAt": "2026-12-18T18:37:40.102Z",
+        "reason": "Player-colour stripe on player cards: user approved mockup gaya-papan-v2 that uses it (matches reference game style)"
+      }
+    ]
+  }
+}
