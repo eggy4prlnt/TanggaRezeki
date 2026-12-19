@@ -19,6 +19,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="landing.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <a class="skip" href="#isi">Langsung ke isi</a>
@@ -160,5 +166,13 @@
 </footer>
 
 <script src="landing.js"></script>
+<script type="module">
+// Awan 3D (landing-sky.js) dimuat setelah halaman siap; gagal = langit CSS biasa, tanpa error.
+const go = () => import('./landing-sky.js')
+  .then(m => { if (m.startSky()) document.documentElement.classList.add('sky-on'); })
+  .catch(() => {});
+const idle = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 200));
+if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+</script>
 </body>
 </html>
