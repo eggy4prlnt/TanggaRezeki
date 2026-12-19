@@ -1,9 +1,13 @@
 // transport-ws.js — sisi klien transport WebSocket ke server room (Ruling R42). Dipakai browser dan tes Node (WebSocket
 // global). Conn = { send(msg), onMessage(cb), onClose(cb), close() } — sama dengan transport-memory; pesan JSON.
 
-// Alamat WebSocket di origin yang sama (wss:// di balik reverse proxy HTTPS).
+// Alamat WebSocket di origin yang sama (wss:// di balik reverse proxy HTTPS), relatif ke folder halaman supaya
+// situs bisa dipasang di sub-path (mis. https://contoh.id/tanggarezeki/main.html → wss://contoh.id/tanggarezeki/ws).
 export function wsUrl(loc = globalThis.location) {
-  return (loc.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + loc.host + '/ws';
+  const u = new URL('ws', loc.href);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  u.search = ''; u.hash = '';
+  return u.href;
 }
 
 // Buka koneksi; resolve saat terbuka, reject bila gagal / lewat timeoutMs.
