@@ -4,6 +4,8 @@ Ular tangga online bertema perjalanan hidup orang Indonesia. Lahir di petak 1, s
 nikah, lalu (semoga) pensiun dengan tenang. Di jalan kamu bisa naik lewat *orang dalam*, turun gara-gara *pinjol*,
 ditilang pas lagi buru-buru, atau disantet teman sendiri. Siapa yang pensiun duluan?
 
+**▶ Main sekarang: https://games.0000x.my.id/tanggarezeki/**
+
 2–10 pemain per room, kursi kosong bisa diisi bot. Main langsung di browser, tanpa akun, tanpa instal.
 
 ![Papan 3D Tangga Rezeki di tengah game](docs/screenshots/papan.webp)
