@@ -3,3 +3,4 @@ node_modules/
 .superpowers/
 tools/out/
 data/
+preview/.impeccable/hook.cache.json
