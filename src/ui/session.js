@@ -51,7 +51,8 @@ export class GameSession {
       host.on('react', m => this._emit('react', m)),
       host.on('lobby', m => this._emit('lobby', m)),
       host.on('end', m => { if (m.reason === 'over') this.ended = true; this._emit('end', m); }),
-      host.on('superseded', e => this._superseded(e)),
+      // Hanya bila host ini masih yang terpasang (resumeHost bisa lebih dulu memindahkan sesi ke kliennya sendiri).
+      host.on('superseded', e => { if (this.host === host) this._superseded(e); }),
     ];
     this._emit('role', 'host');
     return host;
@@ -79,12 +80,28 @@ export class GameSession {
   }
 
   // Klien baru yang bergabung ke room `code` (Task 13: tombol Gabung).
-  join({ code, name, avatar, password }) {
+  join({ code, name, avatar, color, password }) {
     const c = new ClientSession({ connect: this.net.connect, storage: this.net.storage, clock: this.net.clock,
       signalingOk: this.net.signalingOk });
     this.attachClient(c);
-    c.join({ code, name, avatar, password });
+    c.join({ code, name, avatar, color, password });
     return c;
+  }
+
+  // Lobby: tombol Siap (klien). Host selalu siap.
+  ready(v) { return this.client ? this.client.ready(v) : false; }
+
+  // "Main Lagi" di host: kembali ke lobby room yang sama (LOBBY ke semua klien).
+  backToLobby() { return this.host ? this.host.backToLobby() : false; }
+
+  // Host: kirim ulang keadaan saat ini (tersaring untuk kursi host) tanpa event — dipakai setelah host dipulihkan
+  // (refresh) atau menjadi host lewat pindah host, supaya layar langsung menampilkan game.
+  emitCurrent() {
+    const host = this.host;
+    if (!host?.state) return false;
+    this._emit('state', { state: viewFor(host.state, host.hostSeat), events: [], seq: host.seq, hostGen: host.hostGen,
+      hostSeat: host.hostSeat, timerMs: null, online: host.seats.map((s, i) => s.bot || i === host.hostSeat || !!s.conn) });
+    return true;
   }
 
   // ---------- aksi pemain ----------
@@ -117,8 +134,7 @@ export class GameSession {
         if (!host || this.left) { if (host && this.left) host.close(); return; } // null: klien bergabung lagi sebagai pemain
         this.attachHost(host);
         // Tampilkan keadaan terakhir segera (tersaring untuk kursi saya), tanpa event.
-        this._emit('state', { state: viewFor(host.state, host.hostSeat), events: [], seq: host.seq, hostGen: host.hostGen,
-          timerMs: null, online: host.seats.map((s, i) => s.bot || i === host.hostSeat || !!s.conn) });
+        this.emitCurrent();
       }, err => this._emit('error', err));
   }
 

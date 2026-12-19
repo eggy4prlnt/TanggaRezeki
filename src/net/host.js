@@ -32,7 +32,7 @@ export const HOST = {
   probeCapMs: 30000,  // R13: probe yang connect-nya tak kunjung selesai dianggap selesai setelah ini
 };
 
-const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
+export const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
 const cleanName = n => String(n ?? '').trim().slice(0, 16);
 
 export class HostSession {
@@ -67,7 +67,8 @@ export class HostSession {
       this.seats = [];
       this.hostSeat = 0;
       this._state = null;
-      this.seats.push(this._newSeat({ name: cleanName(hostPlayer?.name) || 'Host', avatar: hostPlayer?.avatar, host: true }));
+      this.seats.push(this._newSeat({ name: cleanName(hostPlayer?.name) || 'Host', avatar: hostPlayer?.avatar,
+        color: hostPlayer?.color, host: true }));
     }
 
     transport.onConnection(conn => this._onConnection(conn));
@@ -187,6 +188,28 @@ export class HostSession {
     this._commit([]);
   }
 
+  // "Main Lagi" (Task 13): setelah game selesai, kembali ke lobby room yang sama (kode, hostGen, pengaturan sama).
+  // Kursi manusia yang sudah pergi (tanpa koneksi) atau dikeluarkan dihapus; yang lain tetap duduk dan menekan Siap
+  // lagi. LOBBY (dan WELCOME, karena nomor kursi bisa bergeser) dikirim ke semua klien yang masih tersambung.
+  backToLobby() {
+    if (this.disposed || !this._state?.over) return false;
+    this._state = null;
+    this.finished = false;
+    this.autoTurn = null;
+    this.commitNo++;
+    for (const k of ['timer', 'limitTimer']) this._clear(k);
+    const host = this.seats[this.hostSeat];
+    const keep = this.seats.filter(s => s === host || s.bot || (s.conn && !s.kicked));
+    for (const s of this.seats) if (!keep.includes(s)) this._expel(s, 'dikeluarkan');
+    this.seats = keep;
+    this.hostSeat = this.seats.indexOf(host);
+    for (const s of this.seats) { s.ready = s.bot || s === host; s.away = false; }
+    if (this.settings.seats < this.seats.length) this.settings.seats = this.seats.length;
+    for (const s of this.seats) this._welcome(s);
+    this._lobbyChanged();
+    return true;
+  }
+
   // Aksi pemain host sendiri (kursi host dipaksa).
   localIntent(action) { this._intent(this.hostSeat, action); }
   chat(text) { this._chat(this.hostSeat, text); }
@@ -253,12 +276,14 @@ export class HostSession {
       conn: null, lastSeen: now, away: false }));
   }
 
-  _newSeat({ name, avatar, bot = false, host = false }) {
+  // `color` (opsional): warna pilihan pemain; dipakai bila termasuk COLORS dan belum dipakai kursi lain.
+  _newSeat({ name, avatar, color, bot = false, host = false }) {
     const used = new Set(this.seats.map(s => s.color));
     const order = this.joinCounter++;
     return {
       id: 's' + order, name, avatar: String(avatar ?? (bot ? '🤖' : '🙂')).slice(0, 8),
-      color: COLORS.find(c => !used.has(c)) ?? COLORS[order % COLORS.length],
+      color: COLORS.includes(color) && !used.has(color) ? color
+        : COLORS.find(c => !used.has(c)) ?? COLORS[order % COLORS.length],
       bot, host, joinOrder: order, ready: bot || host, kicked: false,
       token: bot ? null : newToken(this.rand), conn: null, lastSeen: this.clock.now(), away: false,
     };
@@ -316,7 +341,7 @@ export class HostSession {
     if (this.seats.length >= this.settings.seats) return reject(REJECT.FULL);
     const name = cleanName(m.name) || `Pemain ${this.seats.length + 1}`;
     if (this._nameTaken(name)) return reject(REJECT.NAME_TAKEN);
-    const seat = this._newSeat({ name, avatar: m.avatar });
+    const seat = this._newSeat({ name, avatar: m.avatar, color: m.color });
     this.seats.push(seat);
     this._attach(c, seat);
   }
@@ -570,7 +595,8 @@ export class HostSession {
   _online() { return this.seats.map((s, i) => s.bot || i === this.hostSeat || !!s.conn); }
 
   _broadcastState(events, plan, no) {
-    const s = this._state, base = { type: MSG.STATE, seq: this.seq, hostGen: this.hostGen, succession: this._succession(),
+    const s = this._state, base = { type: MSG.STATE, seq: this.seq, hostGen: this.hostGen, hostSeat: this.hostSeat,
+      succession: this._succession(),
       timerMs: plan && !plan.bot ? plan.ms : null, online: this._online() };
     for (let i = 0; i < this.seats.length; i++) {
       if (no !== this.commitNo) return;

@@ -1,9 +1,8 @@
-// hud.js — HUD layar permainan: daftar pemain, tangan kartu, timer giliran, tombol LEMPAR DADU, modal keputusan,
-// dan layar akhir minimal (#end, diperluas Task 13). Semua isi dibaca dari state tersaring sesi; aksi dikirim lewat
+// hud.js — HUD layar permainan: daftar pemain, tangan kartu, timer giliran, tombol LEMPAR DADU, dan modal
+// keputusan (layar akhir: endscreen.js). Semua isi dibaca dari state tersaring sesi; aksi dikirim lewat
 // `send(action)` yang disuntikkan app. Kartu lawan tidak pernah ditampilkan (state hanya memuat jumlahnya).
 import { JURUS } from '../core/cards.js';
 import { validTargets } from '../core/rules/jurus.js';
-import { awards } from '../core/score.js';
 import { esc, meTag, fmtClock, playerInfo, decisionInfo, viewForTargets } from './describe.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
@@ -236,31 +235,4 @@ async function showDecision(state, pend) {
   if (H.state?.pending && pendKey(H.state.pending) !== key) return;
   if (pend.kind === 'defend') H.send({ type: 'DEFEND', p: H.me, card: v.card });
   else H.send({ type: 'DECIDE', p: H.me, yes: v.yes });
-}
-
-// ---------- layar akhir minimal (#end; Task 13 memperluas) ----------
-
-export function showEnd(state, me, { onLeave } = {}) {
-  let el = $('#end');
-  if (!el) { el = document.createElement('section'); el.id = 'end'; el.className = 'screen'; document.body.appendChild(el); }
-  const r = state.result ?? { ranking: [], reason: 'finish' };
-  const win = state.players[r.winner ?? r.ranking[0]?.p];
-  const aw = awards(state);
-  const min = Math.floor((state.elapsedMs || 0) / 60000);
-  el.innerHTML = `<div class="menu-card stick end-card" role="dialog" aria-labelledby="endTitle">
-    <h2 id="endTitle">🏆 ${win ? esc(win.name) : '—'} ${r.reason === 'time' ? 'memimpin saat waktu habis!' : 'menang!'}</h2>
-    <p class="tag">${r.reason === 'time' ? 'Batas waktu habis.' : 'Pensiun dengan tenang.'} Durasi ${min} menit · ${state.round} ronde.</p>
-    <ol class="rank">${r.ranking.map(({ p, total }, k) => {
-      const q = state.players[p];
-      return `<li class="${p === me ? 'me' : ''}"><b>${k + 1}.</b> <span class="sw" style="background:${q.color}"></span>${esc(q.name)}${p === me ? meTag(q.name) : ''}
-        <em>petak ${q.pos}${state.settings.generations > 1 ? ` · G${q.gen}` : ''} · ${total} poin</em></li>`;
-    }).join('')}</ol>
-    ${aw.length ? `<div class="awards">${aw.map(a => `<div class="award"><b>${esc(a.title)}</b><span>${esc(state.players[a.p].name)} · ${esc(a.why)}</span></div>`).join('')}</div>` : ''}
-    <button type="button" class="stick big yellow" id="btnAgain">🔁 MAIN LAGI</button>
-  </div>`;
-  el.classList.remove('hidden');
-  const btn = el.querySelector('#btnAgain');
-  btn.onclick = () => onLeave?.();
-  btn.focus();
-  return el;
 }

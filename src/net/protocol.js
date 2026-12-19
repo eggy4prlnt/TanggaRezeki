@@ -1,9 +1,9 @@
 // protocol.js — nama pesan jaringan dan kode room. Semua pesan berupa objek JSON { type, ...data }.
 //
-// Klien → host: HELLO{version,name,avatar,token?,password?,hostGen?}, INTENT{action}, READY{ready}, CHAT{text},
+// Klien → host: HELLO{version,name,avatar,color?,token?,password?,hostGen?}, INTENT{action}, READY{ready}, CHAT{text},
 //               REACT{emoji}, PONG.
 // Host → klien: WELCOME{seat,token,code,hostGen} (dikirim ulang bila nomor kursi bergeser di lobby),
-//               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,succession,timerMs,online},
+//               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,hostSeat,succession,timerMs,online},
 //               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason},
 //               MOVED{hostGen} (host mundur karena ada host dengan hostGen lebih tinggi; klien pindah ke sana).
 // HELLO.hostGen = hostGen tertinggi yang diketahui pengirim; host dengan hostGen lebih rendah langsung mundur (Task 10b).

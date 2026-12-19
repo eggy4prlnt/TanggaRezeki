@@ -78,10 +78,10 @@ export class ClientSession {
 
   // Gabung ke room. Token tersimpan untuk kode ini (bila ada) dikirim supaya kembali ke kursi lama.
   // `token`/`seat`/`hostGen`/`windowMs` (opsional) menimpa simpanan — dipakai host lama yang kembali sebagai pemain.
-  join({ code, name, avatar, password, token, seat, hostGen, windowMs }) {
+  join({ code, name, avatar, color, password, token, seat, hostGen, windowMs }) {
     this._stop();
     this.code = String(code ?? '').trim().toUpperCase();
-    this.profile = { name, avatar, password };
+    this.profile = { name, avatar, color, password };
     const saved = this.storage.get(clientKey(this.code));
     this.token = token ?? saved?.token ?? null;
     this.seat = seat ?? saved?.seat ?? null;
@@ -222,6 +222,7 @@ export class ClientSession {
     conn.onClose(() => this._onConnClose(conn));
     const hello = { type: MSG.HELLO, version: VERSION, name: this.profile.name, avatar: this.profile.avatar,
       hostGen: this.hostGen };
+    if (this.profile.color) hello.color = this.profile.color;
     if (this.token) hello.token = this.token;
     if (this.profile.password) hello.password = this.profile.password;
     conn.send(hello);
@@ -387,6 +388,15 @@ export class ClientSession {
         conn.send({ type: MSG.PONG });
         return;
       case MSG.LOBBY:
+        if (this.over) {
+          // "Main Lagi": host membuka lobby yang sama lagi setelah game selesai. Kursi ini tetap duduk; token
+          // disimpan lagi supaya refresh di lobby/game berikutnya kembali ke kursinya.
+          this.over = false;
+          this.state = null;
+          this.backup = null;      // BACKUP game lama tidak boleh dipakai pindah host dari lobby
+          this.succession = [];
+          this._save();
+        }
         this.lobby = m;
         this._emit('lobby', m);
         return;
@@ -422,8 +432,9 @@ export class ClientSession {
     this._emit('state', m);
     if (m.state?.over && !this.over) {
       // Game selesai: tidak ada END dari host; hasil tetap tampil (status tetap 'connected').
+      // Simpanan token dihapus (game ini tidak bisa dimasuki lagi), token di memori tetap untuk "Main Lagi".
       this.over = true;
-      this.forget();
+      if (this.code) this.storage.remove(clientKey(this.code));
       this._emit('end', { reason: 'over', result: m.state.result });
     }
   }

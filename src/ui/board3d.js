@@ -275,6 +275,11 @@ export function setOwner(tile, color){
 }
 
 // ── init ──
+// Batas frame per detik untuk render (0 = tanpa batas). Hanya dipakai uji dev (?fps=) supaya beberapa browser
+// headless (swiftshader) tidak menghabiskan CPU.
+let minFrameMs = 0;
+export function setMaxFps(n){ minFrameMs = n > 0 ? 1000 / n : 0; }
+
 export function init(el){
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -321,8 +326,11 @@ export function init(el){
   });
 
   const tmp = new THREE.Vector3();
-  renderer.setAnimationLoop(() => {
+  let lastFrame = 0;
+  renderer.setAnimationLoop(now => {
     if (!board) return;
+    if (minFrameMs && now - lastFrame < minFrameMs) return;   // batas fps (uji dev multi-browser)
+    lastFrame = now;
     if (follow && !locked && !userMoving && followTarget){
       tmp.copy(followTarget.position).multiplyScalar(0.55); tmp.y = 0;   // setengah jalan ke bidak: papan tetap kelihatan
       const d = tmp.clone().sub(controls.target).multiplyScalar(0.04);
