@@ -286,6 +286,23 @@ server {
 Di belakang proxy, set `TRUST_PROXY=1` (dan kalau perlu `MAX_CONNS_PER_IP`), lalu ubah `ports` di
 `docker-compose.yml` menjadi `"127.0.0.1:8080:8080"` supaya port 8080 tidak terbuka langsung ke internet.
 
+**Di sub-path** (mis. `https://contoh.id/tanggarezeki/`): semua alamat di game relatif terhadap folder halaman,
+termasuk WebSocket (`…/tanggarezeki/ws`). Proxy cukup membuang awalan path sebelum meneruskan ke server:
+
+```nginx
+location /tanggarezeki/ {
+    proxy_pass http://127.0.0.1:8080/;   # garis miring di akhir = awalan /tanggarezeki/ dibuang
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+Di Caddy: `handle_path /tanggarezeki/* { reverse_proxy 127.0.0.1:8080 }`. Buka dengan garis miring di akhir
+(`/tanggarezeki/`, bukan `/tanggarezeki`) supaya alamat relatifnya benar.
+
 ## Struktur folder
 
 ```
