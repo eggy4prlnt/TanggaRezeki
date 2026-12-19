@@ -23,8 +23,8 @@ export function placeBet(state, a, rand, ev) {
   const pend = state.pending, pl = state.players[pend.p];
   if (!pend.stakes.includes(a.stake) || pl.coins < a.stake || !isBet(a.bet)) throw new RuleError('bad_action');
   const n = rand(POCKETS);
-  const { win, net } = settle(a.bet, a.stake, n);
-  ev.push({ type: 'roulette', p: pend.p, tile: pend.tile, bet: a.bet, stake: a.stake, n, win, net });
+  const { win, net, capped } = settle(a.bet, a.stake, n);   // R52: untung bersih maks 200
+  ev.push({ type: 'roulette', p: pend.p, tile: pend.tile, bet: a.bet, stake: a.stake, n, win, net, ...(capped ? { capped: true } : {}) });
   pl.stats.judi = (pl.stats.judi ?? 0) + net;
   pl.stats.judiMain = (pl.stats.judiMain ?? 0) + 1;
   if (win) gain(state, pend.p, net, 'kasino', ev); else pay(state, pend.p, a.stake, 'kasino', ev);

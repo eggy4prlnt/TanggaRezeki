@@ -2,7 +2,7 @@
 // engine (rand server), R46 (giliran menunggu penjudi selesai), bot berjudi.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BETS, BET_TYPES, DOUBLE_ZERO, STAKES, RED, settle, affordableStakes, isBet, betText, WHEEL, colorOf } from '../src/core/roulette.js';
+import { BETS, BET_TYPES, DOUBLE_ZERO, STAKES, RED, WIN_CAP, winNet, settle, affordableStakes, isBet, betText, WHEEL, colorOf } from '../src/core/roulette.js';
 import { apply } from '../src/core/engine.js';
 import { chooseAction, BOT } from '../src/core/bot.js';
 import { getBoard } from '../src/core/boards.js';
@@ -36,14 +36,27 @@ test('roulette: 12 jenis taruhan dengan bayaran standar', () => {
   assert.equal(count('sx'), 11);
 });
 
-test('roulette: tiap taruhan menang tepat di angka yang ditutupnya, bayaran bersih stake × pay, kalah −stake', () => {
-  for (const b of BETS.values()) {
+test('roulette: tiap taruhan menang tepat di angka yang ditutupnya, bayaran bersih min(stake × pay, 200), kalah −stake', () => {
+  assert.equal(WIN_CAP, 200);
+  for (const stake of STAKES) for (const b of BETS.values()) {
     for (const n of ALL) {
-      const r = settle(b.key, 25, n), win = b.nums.includes(n);
+      const r = settle(b.key, stake, n), win = b.nums.includes(n);
       assert.equal(r.win, win, `${b.key} @ ${n}`);
-      assert.equal(r.net, win ? 25 * b.pay : -25);
+      assert.equal(r.net, win ? Math.min(stake * b.pay, 200) : -stake);
+      assert.equal(r.capped, win && stake * b.pay > 200);
     }
+    assert.equal(winNet(b.key, stake), Math.min(stake * b.pay, 200));
   }
+});
+
+test('R52: untung bersih per putaran maksimal 200 (taruhan kembali + 200)', () => {
+  assert.deepEqual(settle('n:17', 25, 17), { win: true, net: 200, capped: true });     // 875 → 200
+  assert.deepEqual(settle('n:17', 100, 17), { win: true, net: 200, capped: true });    // 3500 → 200
+  assert.deepEqual(settle('c:17-18-20-21', 25, 17), { win: true, net: 200, capped: false });   // tepat 200
+  assert.deepEqual(settle('st:16-17-18', 25, 17), { win: true, net: 200, capped: true });      // 275 → 200
+  assert.deepEqual(settle('red', 100, 32), { win: true, net: 100, capped: false });
+  assert.deepEqual(settle('dz:2', 100, 13), { win: true, net: 200, capped: false });
+  assert.deepEqual(settle('n:17', 100, 18), { win: false, net: -100, capped: false });
 });
 
 test('roulette: 0 dan 00 kalah di semua taruhan luar; menang di straight / split / five-line', () => {
@@ -51,10 +64,11 @@ test('roulette: 0 dan 00 kalah di semua taruhan luar; menang di straight / split
     assert.equal(settle(k, 50, 0).net, -50, k);
     assert.equal(settle(k, 50, DOUBLE_ZERO).net, -50, k);
   }
-  assert.equal(settle('n:0', 25, 0).net, 875);
-  assert.equal(settle('n:37', 25, DOUBLE_ZERO).net, 875);
-  assert.equal(settle('sp:0-37', 25, DOUBLE_ZERO).net, 425);
-  assert.equal(settle('f:0-1-2-3-37', 100, 0).net, 600);
+  assert.equal(settle('n:0', 25, 0).net, 200);
+  assert.equal(settle('n:37', 25, DOUBLE_ZERO).net, 200);
+  assert.equal(settle('sp:0-37', 25, DOUBLE_ZERO).net, 200);
+  assert.equal(settle('f:0-1-2-3-37', 25, 0).net, 150);
+  assert.equal(settle('f:0-1-2-3-37', 100, 0).net, 200);
   assert.equal(settle('f:0-1-2-3-37', 100, 4).net, -100);
 });
 
@@ -62,7 +76,7 @@ test('roulette: contoh bayaran tiap jenis', () => {
   const cases = [['n:17', 17, 35], ['sp:17-20', 20, 17], ['st:16-17-18', 18, 11], ['c:17-18-20-21', 21, 8],
     ['sx:31-32-33-34-35-36', 36, 5], ['dz:2', 13, 2], ['col:3', 36, 2], ['low', 18, 1], ['high', 19, 1],
     ['red', 32, 1], ['black', 33, 1], ['even', 36, 1], ['odd', 35, 1], ['st:0-1-2', 2, 11], ['st:2-3-37', DOUBLE_ZERO, 11]];
-  for (const [k, n, pay] of cases) assert.equal(settle(k, 25, n).net, 25 * pay, k);
+  for (const [k, n, pay] of cases) assert.equal(settle(k, 25, n).net, Math.min(25 * pay, 200), k);
   assert.deepEqual(covered('col:1'), [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34]);
   assert.deepEqual(covered('dz:3'), Array.from({ length: 12 }, (_, i) => 25 + i));
   assert.ok(!isBet('sp:1-5') && !isBet('c:3-4-6-7') && !isBet('x') && !isBet(null));

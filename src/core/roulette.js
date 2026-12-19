@@ -8,12 +8,14 @@
 //   sx:1-…-6        dua baris (six-line)              5:1
 //   dz:1..3 lusin, col:1..3 kolom                     2:1
 //   low (1–18), high (19–36), red, black, even, odd   1:1   (0 dan 00 kalah untuk semua taruhan luar)
-// Bayaran = bersih (taruhan kembali bila menang): menang → +stake × pay, kalah → −stake.
+// Bayaran = bersih (taruhan kembali bila menang): menang → +min(stake × pay, WIN_CAP), kalah → −stake.
+// Ruling R52: untung bersih per putaran paling banyak WIN_CAP (200) koin.
 
 export const DOUBLE_ZERO = 37;
 export const POCKETS = 38;
 export const STAKES = [25, 50, 100];        // pilihan taruhan; minimal 25 untuk boleh main
 export const MIN_STAKE = STAKES[0];
+export const WIN_CAP = 200;                // Ruling R52: untung bersih maksimal per putaran
 export const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 
 // Urutan kantong di roda Amerika (searah jarum jam), dipakai animasi roda.
@@ -77,13 +79,19 @@ export const betOf = k => BETS.get(k) ?? null;
 // Pilihan taruhan yang terjangkau (Ruling R48: hanya yang bisa dibayar; minimal 25 untuk boleh main).
 export const affordableStakes = coins => STAKES.filter(s => coins >= s);
 
-// Hasil satu taruhan untuk angka `n`: { win, net } (net bersih: menang +stake×pay, kalah −stake).
+// Hasil satu taruhan untuk angka `n`: { win, net, capped } (net bersih: menang +min(stake×pay, WIN_CAP), kalah −stake;
+// capped = batas R52 terpakai).
 export function settle(betKey, stake, n) {
   const b = BETS.get(betKey);
   if (!b) throw new Error(`Taruhan tidak dikenal: ${betKey}`);
   const win = b.nums.includes(n);
-  return { win, net: win ? stake * b.pay : -stake };
+  if (!win) return { win, net: -stake, capped: false };
+  const full = stake * b.pay;
+  return { win, net: Math.min(full, WIN_CAP), capped: full > WIN_CAP };
 }
+
+// Untung bersih bila taruhan `betKey` sebesar `stake` menang (sudah dibatasi R52).
+export const winNet = (betKey, stake) => Math.min(stake * (BETS.get(betKey)?.pay ?? 0), WIN_CAP);
 
 // Kalimat taruhan untuk tampilan: "Merah", "Satu angka 17", "Split 17-20", ...
 export function betText(k) {
