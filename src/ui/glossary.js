@@ -6,19 +6,19 @@ import { BUILDINGS } from './decor.js';
 
 let B = getBoard(100);
 let room = null;                       // pengaturan room aktif (null = panduan umum dari menu)
-let showProps = undefined, showKpr = undefined;
+let showProps = undefined, showKpr = undefined, showKasino = undefined;
 // papan aktif + mekanik yang menyala. opts: { settings, props, kpr } (props/kpr sama seperti board3d.buildBoard)
 export function setBoard(board, opts = {}){
-  B = board; showProps = opts.props; showKpr = opts.kpr;
+  B = board; showProps = opts.props; showKpr = opts.kpr; showKasino = opts.kasino;
   if ('settings' in opts) room = opts.settings ?? null;
 }
 // ganti pengaturan room tanpa mengganti papan (null = keluar dari room)
-export function setRoom(settings){ room = settings ?? null; if (!room) { showProps = undefined; showKpr = undefined; } }
+export function setRoom(settings){ room = settings ?? null; if (!room) { showProps = undefined; showKpr = undefined; showKasino = undefined; } }
 const buildingName = ph => (BUILDINGS[ph.building] || { name: ph.building }).name;
 
 // isi tooltip untuk satu petak. state (opsional) dipakai untuk jebakan, pemilik properti, rumah & bidak di petak itu
 export function tileTip(n, state){
-  return buildTip(B, n, { settings: state?.settings ?? room, state, props: showProps, kpr: showKpr });
+  return buildTip(B, n, { settings: state?.settings ?? room, state, props: showProps, kpr: showKpr, kasino: showKasino });
 }
 
 // ── panel Panduan Simbol ──

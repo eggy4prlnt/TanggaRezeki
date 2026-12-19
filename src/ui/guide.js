@@ -10,6 +10,8 @@ import { SENGGOL_BACK } from '../core/rules/move.js';
 import { PINJOL_TITLE, sogokCost } from '../core/rules/rezeki.js';
 import { NIKAH_PHASE } from '../core/rules/property.js';
 import { HOST } from '../net/host.js';
+import { BET_TYPES, STAKES } from '../core/roulette.js';
+import { GAMES, AUDIT_TIME } from '../core/audit/index.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -20,10 +22,10 @@ const pct = x => Math.round(x * 100) + '%';
 
 // Mekanik yang menyala di room ini (settings null = semua, untuk panduan umum).
 export function activeMechanics(settings) {
-  if (!settings) return { all: true, rezeki: true, property: true, retire: true, score: true, kpr: true };
+  if (!settings) return { all: true, rezeki: true, property: true, retire: true, score: true, kpr: true, kasino: true };
   const rezeki = !!settings.rezeki, gens = settings.generations > 1;
   return {
-    all: false, rezeki, kpr: rezeki,
+    all: false, rezeki, kpr: rezeki, kasino: rezeki && settings.kasino !== false,
     property: !!settings.property && rezeki,
     retire: settings.retire !== 'mati' || gens,
     score: gens || settings.timeLimitMin > 0,
@@ -50,6 +52,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
         : 'Tumpukan kartu hijau-ungu. Dapat 1 kartu Jurus.') + ' Petak: ' + B.jurus.join(', ') + '.'),
       row('❓', 'Petak Nasib', 'Tanda tanya kuning melayang. Kartu kejadian + lempar dadu. Petak: ' + B.nasib.join(', ') + '.'),
       ...(on.property ? [row('🏪', 'Petak Properti', 'Bertulisan PROPERTI. Bisa dibeli; rumah kecil berwarna pemilik muncul di sudut petak. Petak: ' + B.properties.map(p => p.tile).join(', ') + '.')] : []),
+      ...(on.kasino ? [row('🎰', 'Petak Kasino', `Bertulisan KASINO${on.all ? ' (hanya kalau Rezeki dan Kasino nyala)' : ''}. Mendarat dengan koin minimal ${STAKES[0]} → boleh main rolet sekali. Petak: ` + (B.kasino ?? []).join(', ') + '.')] : []),
       ...(on.kpr ? [row('🏠', 'Petak KPR', `Bertulisan KPR. Kesempatan beli rumah seharga ${BAL.housePrice} koin. Petak: ` + B.kpr.join(', ') + '.')] : []),
       ...(on.all || settings.generations > 1 ? [row('👑', 'Tanda generasi', 'Mahkota kecil "G2"/"G3" di atas bidak generasi berikutnya.')] : []),
       row('📱', 'Jebakan Pinjol', 'HP merah melayang, dipasang lewat kartu Sebar Pinjol. Yang mendarat terpental mundur.'),
@@ -79,6 +82,10 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
   tabs.push({ key: 'jurus', label: 'Kartu Jurus', sections: [{
     note: `Intensitas: ${lvl ? LEVEL_NAME[lvl] : 'tergantung room'}. Maks. ${MAX_HAND} kartu di tangan, 1 kartu per giliran. Kartu lawan rahasia.`,
     rows: Object.entries(JURUS).map(([k, j]) => row(j.icon, j.name, `${fxAll(k)} ${kinds[j.kind]}`, { card: { tag: j.tag, color: j.color, bg: j.bg } })),
+  }, {
+    title: '🧾 Minigame Audit',
+    note: `Kartu Audit memilih satu minigame acak (tidak sama dengan sebelumnya). Waktu menjawab ${AUDIT_TIME.answerMs / 1000} detik; salah atau waktu habis = mundur ${lvl ? effectValues(lvl).audit : LEVELS.map(l => `${effectValues(l).audit} (${LEVEL_NAME[l]})`).join(' / ')} petak. Semua pemain dan penonton ikut menonton. Orang Dalam membatalkan, Ruqyah memantulkan.`,
+    rows: GAMES.map(g => row(g.icon, g.name, g.help + (g.memorizeMs ? ` (dilihat ${g.memorizeMs / 1000} detik dulu, lalu ditutup)` : ''))),
   }] });
 
   // ── Kartu Nasib ──
@@ -101,6 +108,27 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
       row('❓', 'Kartu Nasib', 'Beberapa hasil kartu Nasib menambah atau mengurangi koin.'),
       row('😵', 'Kurang bayar', `Koin tidak cukup: tiap ${BAL.shortfallTilesPer} koin kekurangan = mundur 1 petak (maks. ${BAL.shortfallMaxTiles} petak).`),
     ] }] });
+  }
+
+  // ── Kasino (Ruling R48) ──
+  if (on.kasino) {
+    const ex = t => `${BET_TYPES[t].pay}:1`;
+    tabs.push({ key: 'kasino', label: 'Kasino', sections: [
+      { note: `Rolet Amerika (0, 00, 1–36). Mendarat di petak 🎰 dengan koin ≥ ${STAKES[0]}: boleh pasang satu taruhan ${STAKES.join(' / ')} koin (hanya yang terjangkau), atau tidak main. Semua pemain dan penonton melihat meja, taruhannya, dan roda yang sama. Menang = taruhan kembali + bayaran; kalah = taruhan hilang. 0 dan 00 kalah untuk semua taruhan luar.`, rows: [
+        row('1️⃣', 'Satu angka', `Satu kotak angka (termasuk 0 / 00). Bayar ${ex('n')}.`),
+        row('2️⃣', 'Split', `Garis di antara 2 angka bersebelahan. Bayar ${ex('sp')}.`),
+        row('3️⃣', 'Street', `Tepi luar satu baris 3 angka (juga 0-1-2, 00-2-3). Bayar ${ex('st')}.`),
+        row('4️⃣', 'Corner', `Titik pertemuan 4 angka. Bayar ${ex('c')}.`),
+        row('5️⃣', 'Five-line', `0-00-1-2-3, di sudut 0 dan 1. Bayar ${ex('f')}.`),
+        row('6️⃣', 'Six-line', `Tepi luar di antara 2 baris (6 angka). Bayar ${ex('sx')}.`),
+        row('🔟', 'Lusin', `1–12, 13–24, 25–36. Bayar ${ex('dz')}.`),
+        row('🏛️', 'Kolom', `Kotak 2:1 di ujung kolom (12 angka). Bayar ${ex('col')}.`),
+        row('⬇️', '1–18 / 19–36', `Bayar ${ex('low')}.`),
+        row('🟥', 'Merah / Hitam', `Bayar ${ex('clr')}.`),
+        row('⚖️', 'Genap / Ganjil', `Bayar ${ex('par')}.`),
+        row('🏆', 'Penghargaan', 'Untung judi terbesar = Raja Judi, rugi terbesar = Bandar Ketawa (layar akhir).'),
+      ] },
+    ] });
   }
 
   // ── Properti ──
@@ -199,6 +227,9 @@ export function tileTip(board, n, opts = {}) {
     lines.push(['🏪', 'Properti: ' + prop.name, owner
       ? `Milik <span style="color:${owner.color}">●</span> ${esc(owner.name)} (harga ${prop.price} koin). Pemain lain yang mendarat bayar sewa ${prop.rent} koin.`
       : `Belum ada pemilik. Harga ${prop.price} koin, sewa ${prop.rent} koin.`]);
+  }
+  if ((opts.kasino ?? on.kasino) && (B.kasino ?? []).includes(n)) {
+    lines.push(['🎰', 'Petak Kasino', `Koin minimal ${STAKES[0]}: boleh main rolet sekali (taruhan ${STAKES.join(' / ')}). Bisa juga lewat.`]);
   }
   if (showKpr && B.kpr.includes(n)) {
     const owners = st ? st.players.filter(p => p.house) : [];

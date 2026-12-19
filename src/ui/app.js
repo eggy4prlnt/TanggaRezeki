@@ -20,6 +20,8 @@ import * as PLAYER from './player.js';
 import * as MENU from './menu.js';
 import * as LOBBY from './lobby.js';
 import * as END from './endscreen.js';
+import * as CASINO from './casino.js';
+import * as AUDIT from './audit.js';
 import { getBoard } from '../core/boards.js';
 import { boardOf } from '../core/state.js';
 import { chooseAction } from '../core/bot.js';
@@ -228,6 +230,7 @@ function wire(s) {
     if (sess !== s || screen !== 'game') return;
     if (m.seat == null) PLAYER.reactFree(m.emoji); else PLAYER.react(m.seat, m.emoji);
   });
+  s.on('live', m => { if (sess !== s || screen !== 'game') return; CASINO.onLive(m); AUDIT.onLive(m); });
   s.on('status', st => { if (sess === s) onStatus(st); });
   s.on('reject', m => {
     if (sess !== s) return;
@@ -338,6 +341,11 @@ function enterGame(state) {
     onModal: kind => { G.modals.push(kind); if (auto) console.log('[modal]', kind); },
     auto: auto ? () => chooseAction(viewForTargets(view), me, rand) : null,
   });
+  // Kasino (R48) dan Audit (R49): aksi selalu untuk kursi saya; pilihan yang sedang disusun ditonton lewat LIVE.
+  const send = a => sess?.intent({ ...a, p: me });
+  const autoAct = auto ? () => chooseAction(viewForTargets(view), me, rand) : null;
+  CASINO.configure({ send, live: d => sess?.live(d), auto: autoAct });
+  AUDIT.configure({ send, live: d => sess?.live(d), auto: autoAct });
   $('#logList').replaceChildren();
   G.started = Date.now(); G.ended = 0;
   setupBoard(state);
@@ -348,6 +356,7 @@ function enterGame(state) {
 function leaveGameScreen() {
   clearTimeout(autoTimer);
   PLAYER.closeCardDialog();
+  CASINO.reset(); AUDIT.reset();
   HUD.closeModal(undefined);
   HUD.setTimer(null);
   END.hideEnd();
@@ -359,10 +368,11 @@ function leaveGameScreen() {
 const nameOf = i => view?.players[i]?.name ?? `Kursi ${i + 1}`;
 
 function setupBoard(state) {
-  const key = `${state.size}|${state.settings.property}|${!!state.settings.rezeki}`;
+  const kasino = !!state.settings.rezeki && state.settings.kasino !== false;   // Ruling R48
+  const key = `${state.size}|${state.settings.property}|${!!state.settings.rezeki}|${kasino}`;
   if (key !== boardKey) {
     board = boardOf(state);
-    const opts = { props: !!state.settings.property, kpr: !!state.settings.rezeki };
+    const opts = { props: !!state.settings.property, kpr: !!state.settings.rezeki, kasino };
     B.buildBoard(board, opts);
     GL.setBoard(board, opts);
     boardKey = key;
@@ -420,6 +430,8 @@ function afterBatch(m, st) {
   HUD.renderHud(view, me, { online: m.online });
   HUD.setTimer(m.timerMs);
   HUD.syncDecision(view);
+  CASINO.sync(view, me, { timerMs: m.timerMs });
+  AUDIT.sync(view, me);
   if (view.over) return gameOver();
   maybeAck();
   const pend = view.pending;
@@ -438,12 +450,13 @@ let ackSeq = null;
 function maybeAck() {
   const pend = view?.pending;
   if (!sess || screen !== 'game' || view.over || pend?.kind !== 'ack' || pend.p !== me || me == null) return;
-  if (PLAYER.cardDialogOpen() && !auto) return;
+  if ((PLAYER.cardDialogOpen() || CASINO.resultOpenForMe()) && !auto) return;
   if (ackSeq === G.lastSeq) return;
   ackSeq = G.lastSeq;
   sess.intent({ type: 'ACK', p: me });
 }
 PLAYER.onCardClose(() => { if (HUD.gateIdle()) maybeAck(); });
+CASINO.onClose(() => { if (HUD.gateIdle()) maybeAck(); });
 
 function gameOver() {
   if (screen === 'end') return;
@@ -517,7 +530,7 @@ setInterval(() => {
 
 if (auto) startBot({ name: 'Kamu', bots: Math.max(1, Math.min(9, num('bots', 9))), preset: ['kilat', 'normal', 'seumur'].includes(params.get('preset')) ? params.get('preset') : 'normal' });
 else resumeOnLoad();
-if (dev) Object.assign(G, { B, HUD, PLAYER, esc, END, storage });
+if (dev) Object.assign(G, { B, HUD, PLAYER, esc, END, storage, CASINO, AUDIT });
 requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
 // &stat=1: fps dan kemajuan tiap 5 detik di konsol (mengukur kecepatan uji otomatis).
 if (dev && params.get('stat') === '1') {

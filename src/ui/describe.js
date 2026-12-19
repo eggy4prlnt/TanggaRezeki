@@ -5,6 +5,8 @@ import { BAL } from '../core/balance.js';
 import { phaseOf } from '../core/boards.js';
 import { boardOf } from '../core/state.js';
 import { finishGoal } from '../core/rules/retire.js';
+import { numLabel, colorOf, betText } from '../core/roulette.js';
+import { gameById } from '../core/audit/index.js';
 
 // Penanda '(kamu)' di samping nama sendiri — dilewati bila namanya memang 'Kamu' (hindari 'Kamu (kamu)').
 export const meTag = name => (String(name).trim().toLowerCase() === 'kamu' ? '' : ' (kamu)');
@@ -23,7 +25,7 @@ export const CARD_REASON = {
 };
 export const COIN_REASON = {
   gaji: 'gajian', kartu: 'beli kartu', properti: 'beli properti', rumah: 'KPR rumah', sogok: 'sogok', sewa: 'sewa',
-  nasib: 'Nasib', cicilan: 'cicilan pinjol',
+  nasib: 'Nasib', cicilan: 'cicilan pinjol', kasino: 'Kasino',
 };
 export const MISSING = { nikah: 'nikah', rumah: 'rumah', tabungan: `tabungan ${BAL.savingsMin} koin` };
 
@@ -116,6 +118,22 @@ export function describe(ev, ctx) {
       return out(`🏖️ PENSIUN! JUARA ${ev.place}`, `${name} finis ke-${ev.place}.${more}`, 'good',
         `${name} pensiun, finis ke-${ev.place} (skor ${ev.score}).`);
     }
+    case 'roulette': {
+      const c = { red: 'merah', black: 'hitam', green: 'hijau' }[colorOf(ev.n)];
+      const res = ev.win ? `menang +${ev.net} koin` : `kalah ${ev.stake} koin`;
+      return out(`🎰 ${numLabel(ev.n)} ${c.toUpperCase()}! ${ev.win ? 'MENANG' : 'KALAH'}`, `${name} pasang ${ev.stake} di ${betText(ev.bet)}, ${res}.`,
+        ev.win ? 'good' : 'bad', `🎰 Kasino: ${name} pasang ${ev.stake} koin di ${betText(ev.bet)} → keluar ${numLabel(ev.n)} ${c}, ${res}.`);
+    }
+    case 'audit': {
+      const g = gameById(ev.game);
+      return out(`🧾 AUDIT: ${g?.name ?? 'minigame'}!`, `${nm(ev.by)} mengaudit ${name}.`, 'jur', `🧾 ${nm(ev.by)} mengaudit ${name}: minigame "${g?.name ?? ev.game}".`);
+    }
+    case 'audit_result': {
+      const g = gameById(ev.game), back = ev.from - ev.to;
+      if (ev.ok) return out('✅ LOLOS AUDIT!', `${name} menjawab benar, aman.`, 'good', `🧾 ${name} lolos audit (${g?.name ?? ev.game}).`);
+      const why = ev.timeout ? 'kehabisan waktu' : 'salah jawab';
+      return out(`❌ GAGAL AUDIT!`, `${name} ${why}, mundur ${back} petak.`, 'bad', `🧾 ${name} gagal audit (${g?.name ?? ev.game}, ${why}), mundur ke ${ev.to}.`);
+    }
     case 'newgen': return out(`👶 GENERASI ${ev.gen}!`, `Anak ${ev.p === ctx.me ? 'kamu' : name} mulai dari petak 1 dengan warisan ${ev.coins} koin.`, 'good');
     case 'over': {
       const top = ev.ranking?.[0];
@@ -187,7 +205,8 @@ export function playerInfo(state, i, online) {
 const FLAG_TEXT = { '🚓': pl => `Ditilang ${pl.skip} giliran`, '↩️': () => 'Lemparan berikutnya mundur',
   '🤖': () => 'Autopilot (dimainkan otomatis)', '📴': () => 'Terputus' };
 const STAT_ROWS = [['attacksSent', '🗡️', 'Serangan dikirim'], ['attacksTaken', '🎯', 'Serangan diterima'], ['blocks', '🛡️', 'Serangan ditangkis'],
-  ['snakes', '🐍', 'Kena ular'], ['ladders', '🪜', 'Naik tangga'], ['pinjol', '📱', 'Kena pinjol']];
+  ['snakes', '🐍', 'Kena ular'], ['ladders', '🪜', 'Naik tangga'], ['pinjol', '📱', 'Kena pinjol'],
+  ['judi', '🎰', 'Hasil Kasino (koin)'], ['auditLolos', '🧾', 'Lolos audit'], ['auditGagal', '🧾', 'Gagal audit']];
 
 // Detail satu pemain untuk popover klik di daftar pemain. Hanya data publik dari state tampilan: kartu lawan
 // hanya jumlahnya. Hasil: { name, avatar, color, me, status|null, gen|null, phase, pos, size, cards, flags:[teks],
@@ -199,8 +218,9 @@ export function playerDetail(state, i, me, online) {
     .map(f => (FLAG_TEXT[f.icon] ? FLAG_TEXT[f.icon](pl) : f.label));
   const props = state.settings.rezeki ? (board.properties ?? []).filter(x => state.owners?.[x.tile] === i)
     .map(x => ({ tile: x.tile, name: x.name, rent: x.rent ?? null })) : [];
-  const stats = pl.stats ? STAT_ROWS.filter(([k]) => typeof pl.stats[k] === 'number' && (k !== 'pinjol' || state.settings.rezeki))
-    .map(([k, icon, label]) => ({ icon, label, n: pl.stats[k] })) : [];
+  const stats = pl.stats ? STAT_ROWS.filter(([k]) => typeof pl.stats[k] === 'number' && (k !== 'pinjol' || state.settings.rezeki)
+      && (k !== 'judi' || (state.settings.rezeki && pl.stats.judiMain > 0)) && (!k.startsWith('audit') || pl.stats[k] > 0))
+    .map(([k, icon, label]) => ({ icon, label, n: k === 'judi' ? fmtDelta(pl.stats[k]) : pl.stats[k] })) : [];
   return {
     name: pl.name, avatar: pl.avatar, color: pl.color, me: i === me, status,
     gen: state.settings.generations > 1 ? `${pl.gen}/${state.settings.generations}` : null, phase: info.phase, pos: pl.pos, size: state.size, cards: info.cards, flags,

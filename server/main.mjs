@@ -4,7 +4,7 @@
 //
 // Env: PORT (bawaan 8080), HOST (0.0.0.0), DB_PATH (./data/tangga-rezeki.db), MAX_ROOMS (500), MAX_CONNS (2000),
 //      MAX_CONNS_PER_IP (0 = tanpa batas), TRUST_PROXY (1 = alamat klien dari X-Forwarded-For, untuk batas per-IP),
-//      TR_DEV_HOOKS (1 = pesan uji DEV{op:'near_end'} memajukan semua bidak ke dekat finis — HANYA untuk alat uji
+//      TR_DEV_HOOKS (1 = pesan uji DEV{op:'near_end'|'casino'|'give'|'audit_next'} mengatur state — HANYA untuk alat uji
 //      tools/online-check.mjs; jangan pernah dinyalakan di server sungguhan).
 // Pengerasan: pesan maks 16 KB, batas laju per koneksi, batas room/koneksi, pesan pertama harus CREATE/HELLO dalam
 // 10 detik, ping WebSocket tiap 30 detik (socket mati diputus), semua pesan divalidasi (HostSession).
@@ -18,6 +18,7 @@ import { RoomManager } from './rooms.mjs';
 import { serveStatic } from './static.mjs';
 import { MSG, REJECT } from '../src/net/protocol.js';
 import { VERSION } from '../src/config.js';
+import { getBoard } from '../src/core/boards.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -101,7 +102,7 @@ export async function createServer(opts = {}) {
       try { m = JSON.parse(data.toString()); } catch { return; }
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') return;
       if (routed) {
-        if (opts.devHooks && m.type === 'DEV' && m.op === 'near_end') return devNearEnd(routed.code);
+        if (opts.devHooks && m.type === 'DEV') return devOp(routed.code, m);
         msgCb?.(m);
         return;
       }
@@ -142,11 +143,23 @@ export async function createServer(opts = {}) {
     ws.on('error', () => {});
   }
 
-  // Alat uji saja (TR_DEV_HOOKS=1): semua bidak ke dekat finis supaya game selesai dalam waktu uji.
-  function devNearEnd(code) {
+  // Alat uji saja (TR_DEV_HOOKS=1). near_end: semua bidak ke dekat finis supaya game selesai dalam waktu uji.
+  // casino: pemain yang sedang giliran (pending 'turn') seolah mendarat di petak Kasino pertama (koin ≥ 150).
+  // give {p, card}: tambah kartu Jurus ke tangan kursi p. audit_next {game}: minigame Audit berikutnya.
+  function devOp(code, m) {
     const h = rooms.get(code), s = h?.state;
     if (!s || s.over) return;
-    s.players.forEach(p => { p.pos = s.size - 3; p.married = true; });
+    if (m.op === 'near_end') s.players.forEach(p => { p.pos = s.size - 3; p.married = true; });
+    else if (m.op === 'casino' && s.pending?.kind === 'turn') {
+      const p = s.pending.p, tile = getBoard(s.size).kasino[0];
+      s.players[p].pos = tile; s.players[p].coins = Math.max(150, s.players[p].coins);
+      s.pending = { kind: 'casino', p, tile, stakes: [25, 50, 100], then: { step: 'senggol', p, depth: 0 } };
+    } else if (m.op === 'give' && s.players[m.p] && typeof m.card === 'string') {
+      const hand = s.players[m.p].cards;
+      if (hand.length >= 3) hand.shift();
+      hand.push(m.card);
+    } else if (m.op === 'audit_next' && typeof m.game === 'string') s.auditNext = m.game;
+    else return;
     h._commit([]);
   }
 

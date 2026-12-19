@@ -21,11 +21,11 @@ test('Kilat: hanya tab dasar (mekanik panjang mati)', () => {
 });
 
 test('Normal: Rezeki + Pensiun aktif, Properti dan Skor tidak', () => {
-  assert.deepEqual(keys(guide('normal')), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'pensiun', 'aturan']);
+  assert.deepEqual(keys(guide('normal')), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'kasino', 'pensiun', 'aturan']);
 });
 
 test('Seumur Hidup: semua tab mekanik tampil', () => {
-  assert.deepEqual(keys(guide('seumur')), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'properti', 'pensiun', 'skor', 'aturan']);
+  assert.deepEqual(keys(guide('seumur')), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'kasino', 'properti', 'pensiun', 'skor', 'aturan']);
 });
 
 test('Skor tampil bila ada batas waktu; Pensiun & Generasi tampil bila generasi > 1 walau syarat mati', () => {
@@ -36,7 +36,7 @@ test('Skor tampil bila ada batas waktu; Pensiun & Generasi tampil bila generasi 
 
 test('menu (tanpa room): semua tab tampil sebagai panduan umum', () => {
   const t = guideTabs(getBoard(100), null);
-  assert.deepEqual(keys(t), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'properti', 'pensiun', 'skor', 'aturan']);
+  assert.deepEqual(keys(t), ['petak', 'ular', 'jurus', 'nasib', 'rezeki', 'kasino', 'properti', 'pensiun', 'skor', 'aturan']);
   // nilai kartu ditulis untuk ketiga intensitas
   const j = text(tab(t, 'jurus'));
   for (const lvl of ['santai', 'normal', 'brutal']) assert.ok(j.includes(String(effectValues(lvl).santet)));
@@ -122,4 +122,17 @@ test('tooltip petak Jurus menyebut harga kartu hanya saat Rezeki nyala', () => {
   const b = getBoard(150), n = b.jurus[0];
   assert.ok(tileTip(b, n, { settings: room('normal') }).includes(`${BAL.cardPrice} koin`));
   assert.ok(!tileTip(b, n, { settings: normalize({ size: 150 }).settings }).includes('koin'));
+});
+
+test('R48/R49: tab Kasino (12 jenis taruhan) hanya bila Rezeki + Kasino nyala; minigame Audit di tab Jurus; tooltip petak Kasino', () => {
+  const b = getBoard(150);
+  const k = guideTabs(b, PRESETS.normal).find(t => t.key === 'kasino');
+  assert.equal(k.sections[0].rows.length, 12);
+  assert.ok(!guideTabs(b, { ...PRESETS.normal, kasino: false }).some(t => t.key === 'kasino'));
+  assert.ok(!guideTabs(getBoard(100), PRESETS.kilat).some(t => t.key === 'kasino'), 'Rezeki mati');
+  const jur = guideTabs(b, PRESETS.normal).find(t => t.key === 'jurus');
+  assert.equal(jur.sections[1].rows.length, 6);
+  assert.match(jur.sections[1].note, /mundur 5 petak/);
+  assert.match(tileTip(b, b.kasino[0], { settings: PRESETS.normal }), /Petak Kasino/);
+  assert.doesNotMatch(tileTip(b, b.kasino[0], { settings: PRESETS.kilat }), /Kasino/);
 });

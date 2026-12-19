@@ -14,6 +14,8 @@ import { JURUS, NASIB, cardDesc } from '../core/cards.js';
 import { rand } from './runtime.js';
 import { BatchQueue } from './queue.js';
 import { toastMs, pushToast } from './toastq.js';
+import * as CASINO from './casino.js';
+import * as AUDIT from './audit.js';
 
 const $ = s => document.querySelector(s);
 const pick = arr => arr[rand(arr.length)];
@@ -122,6 +124,8 @@ function apply(ev, ctx) {
       if (ev.what === 'house') pl.house = true;
       break;
     case 'married': pl.married = true; break;
+    case 'roulette': CASINO.spin(ev, disp, ctx.me, 1, true); break;
+    case 'audit_result': AUDIT.result(ev, disp, ctx.me, 1, true); break;
     case 'newgen': pl.gen = ev.gen; pl.coins = ev.coins; setPos(ev.p, 1); pl.married = false; break;
     default: break;
   }
@@ -288,6 +292,20 @@ async function animate(ev, d, ctx, D) {
       setPosIn(D, p, 1); B.layout(D.players);
       B.sparkle(p);
       return sleep(600);
+    case 'roulette':     // Ruling R48: roda yang sama untuk semua; banner hasil setelah roda berhenti
+      await CASINO.spin(ev, D, me, factor);
+      if (!CASINO.isOpen()) toastD();   // meja masih terbuka = banner hasil sudah terlihat; toast hanya menutupi roda
+      if (pl.bot) say(p, pick(ev.win ? LINES.up : LINES.down));
+      return sleep(300);
+    case 'audit':        // Ruling R49: overlay minigame dibuka app setelah batch selesai (pending 'audit')
+      toastD(); SFX.play('siren');
+      if (pl.bot && rand(2)) setTimeout(() => say(p, pick(LINES.attacked)), 500 * factor);
+      return sleep(600);
+    case 'audit_result':
+      await AUDIT.result(ev, D, me, factor);
+      toastD();
+      if (pl.bot && rand(100) < 70) say(p, pick(ev.ok ? LINES.defend : LINES.down));
+      return sleep(200);
     case 'over':
       toastD(); SFX.play('win');
       bigConfetti(200);
