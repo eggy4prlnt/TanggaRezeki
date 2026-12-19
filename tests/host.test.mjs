@@ -9,6 +9,7 @@ import { viewFor } from '../src/core/view.js';
 import { chooseAction } from '../src/core/bot.js';
 import { makeRand } from '../sim/rng.mjs';
 import { fakeClock, memStorage } from './net-helpers.mjs';
+import { createHash } from 'node:crypto';
 
 const KEY = 'tr.host.v1';
 
@@ -386,7 +387,7 @@ test('backup snapshots', () => {
   assert.equal(c1[0], c0[0] + 1);
   assert.equal(c1[1], c0[1] + 1);
   assert.equal(c1[2], 0);
-  assert.deepEqual(ani.last(MSG.BACKUP).snapshot, env.storage.get(KEY), 'BACKUP = saved snapshot');
+  assert.deepEqual(ani.last(MSG.BACKUP).snapshot, env.host.backupSnapshot(env.storage.get(KEY)), 'BACKUP = saved snapshot minus secrets');
   assert.ok(!cici.msgs.some(m => JSON.stringify(m).includes('"tokens"')));
   ani.conn.close();
   assert.deepEqual(cici.last(MSG.STATE).succession, [2, 3]);
@@ -485,4 +486,28 @@ test('a new turn of the same human after a flagged intent still gets the full ti
   ani.intent({ type: 'ROLL', p: 1 });
   untilPendingOf(env, 1);
   assert.equal(ani.last(MSG.STATE).timerMs, 10_000);
+});
+
+test('R22: BACKUP carries SHA-256 token hashes only — no raw session token, no room password', () => {
+  const net = createMemoryNet(), clock = fakeClock(), storage = memStorage();
+  const host = new HostSession({ transport: net.hostTransport, storage, clock, rand: makeRand(4), botDelayMs: 0,
+    hostPlayer: { name: 'Host', avatar: '😎' }, code: 'ABCDEF' });
+  host.setSettings({ password: 'rahasia-rt05' });
+  const cs = ['Ani', 'Budi', 'Cici'].map(name => { const c = client(net); c.hello({ name, password: 'rahasia-rt05' }); return c; });
+  host.start();
+  host.localIntent({ type: 'ROLL', p: 0 });
+  const tokens = [host.seats[0].token, ...cs.map(c => c.token)];
+  assert.ok(tokens.every(t => typeof t === 'string' && t.length >= 8));
+  const backups = cs.flatMap(c => c.all(MSG.BACKUP));
+  assert.ok(backups.length >= 2);
+  for (const b of backups) {
+    const json = JSON.stringify(b);
+    for (const t of tokens) assert.ok(!json.includes(t), 'no raw token in BACKUP');
+    assert.ok(!json.includes('rahasia-rt05'), 'no room password in BACKUP');
+    assert.equal(b.snapshot.tokens, undefined);
+    assert.deepEqual(b.snapshot.tokenHashes, tokens.map(t => createHash('sha256').update(t).digest('hex')));
+  }
+  // Simpanan lokal host tetap utuh untuk refresh.
+  assert.deepEqual(storage.get(KEY).tokens, tokens);
+  assert.equal(storage.get(KEY).settings.password, 'rahasia-rt05');
 });

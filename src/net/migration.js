@@ -46,7 +46,8 @@ export function takeOver({ snapshot, hostGen, mySeat, listen, storage, clock, ra
   const start = transport => {
     let host;
     try {
-      host = HostSession.fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect });
+      host = HostSession.fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect,
+        myToken: client?.token ?? null });
     } catch (e) { transport?.destroy?.(); return fallback(e); }
     if (connect) announce({ connect, clock, code: snapshot.code, oldGen: snapshot.hostGen ?? 0, hostGen });
     return host;

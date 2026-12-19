@@ -17,6 +17,7 @@ import { chooseAction } from '../core/bot.js';
 import { normalize } from '../core/settings.js';
 import { viewFor, eventsFor } from '../core/view.js';
 import { MIGRATION } from './migration-timing.js';
+import { sha256hex } from './sha256.js';
 
 export const STORAGE_KEY = 'tr.host.v1';
 
@@ -110,7 +111,7 @@ export class HostSession {
   // pemain lokal (status AFK-nya dibawa apa adanya; aksi lokal pertama menghapusnya). Pending diterbitkan ulang
   // dengan timer penuh; klien lain punya 20 detik untuk menyambung sebelum ditandai putus. Cadangan baru dipilih
   // saat klien tersambung (BACKUP ikut tiap commit).
-  static fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect }) {
+  static fromBackup({ snapshot, transport, storage, clock, rand, mySeat, hostGen, botDelayMs, connect, myToken = null }) {
     const snap = structuredClone(snapshot);
     if (!snap?.state || snap.state.over) throw new Error('Snapshot tidak bisa dilanjutkan');
     const seat = snap.seats[mySeat];
@@ -122,6 +123,9 @@ export class HostSession {
     if (old !== mySeat) snap.state.players[old].autopilot = true;
     const h = new HostSession({ transport, storage, clock, rand, botDelayMs, connect, snapshot: snap });
     if (old !== mySeat) h.seats[old].away = true;
+    // BACKUP hanya membawa sidik token (R22): token kursi sendiri diambil dari sesi klien bila cocok.
+    const own = h.seats[mySeat];
+    if (myToken && !own.token && own.tokenHash === sha256hex(myToken)) own.token = myToken;
     return h;
   }
 
@@ -178,6 +182,7 @@ export class HostSession {
     if (!seat || i === this.hostSeat || seat.bot) return;
     seat.kicked = true;
     seat.token = null;
+    seat.tokenHash = null;
     this._expel(seat, 'dikeluarkan');
     if (!this._state.over) this._state.players[i].autopilot = true;
     this._commit([]);
@@ -254,8 +259,8 @@ export class HostSession {
     for (const k of ['timer', 'limitTimer', 'pingTimer']) this._clear(k);
   }
 
-  // Objek simpanan = isi BACKUP. Memuat info tersembunyi (state utuh, token) — hanya untuk storage lokal
-  // dan 2 cadangan (spec §6.6).
+  // Objek simpanan lokal (state utuh, token, kata sandi) — hanya untuk storage browser host sendiri.
+  // Cadangan menerima backupSnapshot(): tanpa token mentah dan tanpa kata sandi (Ruling R22).
   snapshot() {
     this._syncElapsed();
     return {
@@ -267,8 +272,18 @@ export class HostSession {
       seats: this.seats.map(s => ({ id: s.id, name: s.name, avatar: s.avatar, color: s.color, bot: s.bot,
         host: s.host, joinOrder: s.joinOrder, ready: s.ready, kicked: s.kicked })),
       tokens: this.seats.map(s => s.token),
+      tokenHashes: this.seats.map(s => s.tokenHash ?? (s.token ? sha256hex(s.token) : null)),
       succession: this._succession(),
     };
+  }
+
+  // Isi BACKUP (Ruling R22): sidik SHA-256 token sesi (host cadangan memverifikasi dengan meng-hash token yang
+  // ditunjukkan pemain), tanpa token mentah dan tanpa kata sandi room. Cadangan tetap melihat kartu (spec §6.6).
+  backupSnapshot(snap = this.snapshot()) {
+    const { tokens, ...rest } = snap;
+    void tokens;
+    const state = rest.state ? { ...rest.state, settings: { ...rest.state.settings, password: '' } } : rest.state;
+    return { ...rest, settings: { ...rest.settings, password: '' }, state };
   }
 
   // ---------- Internal: kursi dan koneksi ----------
@@ -278,8 +293,11 @@ export class HostSession {
     Object.assign(this, { code: snap.code, hostGen: snap.hostGen ?? 0, hostSeat: snap.hostSeat ?? 0, seq: snap.seq ?? 0,
       joinCounter: snap.joinCounter ?? snap.seats.length, settings: snap.settings, notes: snap.notes ?? [] });
     this._state = snap.state;
-    this.seats = snap.seats.map((s, i) => ({ ...s, kicked: !!s.kicked, token: snap.tokens?.[i] ?? null,
-      conn: null, lastSeen: now, away: false }));
+    this.seats = snap.seats.map((s, i) => {
+      const token = snap.tokens?.[i] ?? null;
+      return { ...s, kicked: !!s.kicked, token, tokenHash: token ? sha256hex(token) : snap.tokenHashes?.[i] ?? null,
+        conn: null, lastSeen: now, away: false };
+    });
   }
 
   // `color` (opsional): warna pilihan pemain; dipakai bila termasuk COLORS dan belum dipakai kursi lain.
@@ -291,8 +309,14 @@ export class HostSession {
       color: COLORS.includes(color) && !used.has(color) ? color
         : COLORS.find(c => !used.has(c)) ?? COLORS[order % COLORS.length],
       bot, host, joinOrder: order, ready: bot || host, kicked: false,
-      token: bot ? null : newToken(this.rand), conn: null, lastSeen: this.clock.now(), away: false,
+      token: null, tokenHash: null, conn: null, lastSeen: this.clock.now(), away: false,
+      ...(bot ? {} : this._tokenPair()),
     };
+  }
+
+  _tokenPair() {
+    const token = newToken(this.rand);
+    return { token, tokenHash: sha256hex(token) };
   }
 
   _nameTaken(name) {
@@ -339,7 +363,13 @@ export class HostSession {
       return this.stepDown(m.hostGen);
     }
     if (typeof m.token === 'string' && m.token) {
-      const seat = this.seats.find((s, i) => s.token === m.token && i !== this.hostSeat);
+      let seat = this.seats.find((s, i) => s.token === m.token && i !== this.hostSeat);
+      if (!seat) {
+        // Host cadangan: hanya tahu sidik token dari BACKUP (R22). Cocok → token mentah dipelajari dari pemainnya.
+        const h = sha256hex(m.token);
+        seat = this.seats.find((s, i) => !s.token && s.tokenHash && s.tokenHash === h && i !== this.hostSeat);
+        if (seat) seat.token = m.token;
+      }
       if (seat) return this._attach(c, seat);
     }
     if (this._state) return reject(REJECT.STARTED);
@@ -434,7 +464,10 @@ export class HostSession {
     // Penerima/listener bisa memicu commit lain secara sinkron; commit yang lebih baru itu sudah mengirim
     // STATE/BACKUP terbaru dan memasang timernya sendiri — yang ini berhenti supaya tidak mengirim data basi.
     if (no !== this.commitNo) return;
-    if (snap) for (const i of snap.succession) this.seats[i].conn?.conn.send({ type: MSG.BACKUP, snapshot: snap });
+    if (snap && snap.succession.length) {
+      const backup = this.backupSnapshot(snap);
+      for (const i of snap.succession) this.seats[i].conn?.conn.send({ type: MSG.BACKUP, snapshot: backup });
+    }
     if (s.over) return this._finish();
     this._arm(plan);
   }
