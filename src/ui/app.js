@@ -29,7 +29,9 @@ const num = (k, d) => (params.has(k) && Number.isFinite(+params.get(k)) ? +param
 
 let sess = null, me = 0, board = null, view = null, stateAt = 0, boardKey = '';
 let autoTimer = null;
-const G = window.__game = { modals: [], log: [], started: 0, ended: 0, get session() { return sess; }, get state() { return view; } };
+// Status uji/dev (jenis modal yang tampil, waktu mulai/selesai). Hanya dipasang ke window.__game bila ?dev=1.
+const G = { modals: [], started: 0, ended: 0, get session() { return sess; }, get state() { return view; } };
+if (dev) window.__game = G;
 
 // ---------- boot ----------
 B.init($('#scene'));
@@ -173,7 +175,7 @@ function gameOver() {
   HUD.setTimer(null);
   $('#btnRoll').disabled = true;
   SFX.stopMusic();
-  console.log(`[game] selesai dalam ${((G.ended - G.started) / 1000).toFixed(1)} s, ronde ${view.round}, modal: ${[...new Set(G.modals)].join(',') || '-'}`);
+  if (dev) console.log(`[game] selesai dalam ${((G.ended - G.started) / 1000).toFixed(1)} s, ronde ${view.round}, modal: ${[...new Set(G.modals)].join(',') || '-'}`);
   HUD.showEnd(view, me, { onLeave: leave });
 }
 
@@ -187,7 +189,6 @@ function leave() {
 
 function addLog(line) {
   if (!line) return;
-  G.log.push(line);
   const ol = $('#logList'), li = document.createElement('li');
   li.textContent = line;
   ol.appendChild(li);
@@ -202,7 +203,9 @@ setInterval(() => {
   HUD.setClock(`⏱ ${fmtClock(ms)}${lim} · R${view.round}`);
 }, 250);
 
-addEventListener('beforeunload', () => sess?.leave());
+// Tidak ada leave() saat tab ditutup/refresh: untuk sesi online itu akan mengirim END dan menghapus simpanan host
+// (tr.host.v1), padahal host yang refresh harus melanjutkan game dan klien kembali lewat token. Penutupan tab
+// ditangani transport (onClosing → dispose); host bot hanya hidup di memori halaman ini.
 
 if (auto) start({ name: 'Kamu', bots: Math.max(1, Math.min(9, num('bots', 9))), preset: ['kilat', 'normal', 'seumur'].includes(params.get('preset')) ? params.get('preset') : 'normal' });
 if (dev) Object.assign(G, { B, HUD, PLAYER, esc });

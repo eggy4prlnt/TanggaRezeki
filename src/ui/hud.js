@@ -4,7 +4,7 @@
 import { JURUS } from '../core/cards.js';
 import { validTargets } from '../core/rules/jurus.js';
 import { awards } from '../core/score.js';
-import { esc, fmtClock, playerInfo, decisionInfo, viewForTargets } from './describe.js';
+import { esc, meTag, fmtClock, playerInfo, decisionInfo, viewForTargets } from './describe.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
 import * as B from './board3d.js';
@@ -39,7 +39,7 @@ export function renderHud(state, mySeat, extra = {}) {
       ? `<span class="coin" title="Koin">💰${info.coins}</span>${info.debt != null ? `<span class="debt" title="Utang pinjol">🧾${info.debt}</span>` : ''}` : '';
     const reqs = info.reqs.map(r => `<span class="req${r.ok ? ' ok' : ''}" title="${r.label}${r.ok ? ' ✓' : ' (belum)'}">${r.icon}</span>`).join('');
     d.innerHTML = `<div class="av">${esc(p.avatar)}</div>
-      <div class="nm"><span class="nmt">${esc(p.name)}${i === mySeat ? ' <em>(kamu)</em>' : ''}</span>
+      <div class="nm"><span class="nmt">${esc(p.name)}${i === mySeat && meTag(p.name) ? ' <em>(kamu)</em>' : ''}</span>
         <span class="ph">${info.gen ? `<b class="gen">${info.gen}</b> ` : ''}${esc(info.phase)}${flags ? ' ' + flags : ''}</span>
         ${money || reqs ? `<span class="eco">${money}${reqs ? `<span class="reqs">${reqs}</span>` : ''}</span>` : ''}</div>
       <span class="cards" title="Kartu Jurus"><i></i>${info.cards}</span><span class="pos" title="Petak">${p.pos}</span>`;
@@ -252,7 +252,7 @@ export function showEnd(state, me, { onLeave } = {}) {
     <p class="tag">${r.reason === 'time' ? 'Batas waktu habis.' : 'Pensiun dengan tenang.'} Durasi ${min} menit · ${state.round} ronde.</p>
     <ol class="rank">${r.ranking.map(({ p, total }, k) => {
       const q = state.players[p];
-      return `<li class="${p === me ? 'me' : ''}"><b>${k + 1}.</b> <span class="sw" style="background:${q.color}"></span>${esc(q.name)}${p === me ? ' (kamu)' : ''}
+      return `<li class="${p === me ? 'me' : ''}"><b>${k + 1}.</b> <span class="sw" style="background:${q.color}"></span>${esc(q.name)}${p === me ? meTag(q.name) : ''}
         <em>petak ${q.pos}${state.settings.generations > 1 ? ` · G${q.gen}` : ''} · ${total} poin</em></li>`;
     }).join('')}</ol>
     ${aw.length ? `<div class="awards">${aw.map(a => `<div class="award"><b>${esc(a.title)}</b><span>${esc(state.players[a.p].name)} · ${esc(a.why)}</span></div>`).join('')}</div>` : ''}

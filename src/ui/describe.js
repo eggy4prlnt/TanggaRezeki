@@ -5,6 +5,8 @@ import { BAL } from '../core/balance.js';
 import { phaseOf } from '../core/boards.js';
 import { boardOf } from '../core/state.js';
 
+// Penanda '(kamu)' di samping nama sendiri — dilewati bila namanya memang 'Kamu' (hindari 'Kamu (kamu)').
+export const meTag = name => (String(name).trim().toLowerCase() === 'kamu' ? '' : ' (kamu)');
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // 75000 → "01:15"; jam ditampilkan bila ≥ 1 jam.
@@ -34,7 +36,7 @@ export function describe(ev, ctx) {
   const name = nm(ev.p), J = ev.card ? JURUS[ev.card] : null;
   const out = (title, msg, kind = '', log = null) => ({ title, msg, kind, log: log ?? msg });
   switch (ev.type) {
-    case 'turn': return out(null, `Giliran ${st.players[ev.p]?.name ?? ev.p}.`);
+    case 'turn': return out(null, ev.p === ctx.me ? 'Giliranmu.' : `Giliran ${name}.`);
     case 'skip': return out(`🚓 ${name} kehilangan giliran`, 'Lagi ngurus surat tilang…', 'bad', `${name} melewatkan giliran.`);
     case 'dice': return out(null, `${name} melempar ${ev.n}.`);
     case 'move': return out(null, null);

@@ -12,6 +12,7 @@ import * as PREFS from './prefs.js';
 import { describe, esc, fmtDelta } from './describe.js';
 import { JURUS } from '../core/cards.js';
 import { rand } from './runtime.js';
+import { BatchQueue } from './queue.js';
 
 const $ = s => document.querySelector(s);
 const pick = arr => arr[rand(arr.length)];
@@ -19,10 +20,8 @@ const pick = arr => arr[rand(arr.length)];
 const opts = { auto: false, instant: false, autoFactor: 0.12 };
 let factor = 1;               // pengali durasi untuk batch yang sedang diputar
 let disp = null;              // state tampilan (salinan state terakhir, diubah per event)
-let tail = Promise.resolve();
-let backlog = 0;              // batch yang belum selesai (termasuk yang sedang diputar)
-let busy = false;
-let idleWaiters = [];
+const queue = new BatchQueue({ isHidden: () => document.hidden });
+let hiddenWake = null;           // resolve() untuk animasi yang sedang berjalan saat tab disembunyikan
 const shown = { traps: new Set(), owners: new Map(), gen: [] };
 
 export function configure(o) { Object.assign(opts, o); }
@@ -40,37 +39,28 @@ const baseFactor = () => (opts.auto ? opts.autoFactor : PREFS.speed());
 const sleep = ms => new Promise(r => setTimeout(r, ms * factor));
 
 // Panggil fn saat antrean kosong (dipakai HostSession.gate: jeda bot dan timer giliran mulai setelah animasi).
-// Pengaman: paling lama 20 detik, supaya game tidak pernah macet karena animasi yang tersangkut.
-export function whenIdle(fn) {
-  if (!busy && backlog === 0) return fn();
-  let done = false;
-  const once = () => { if (!done) { done = true; fn(); } };
-  idleWaiters.push(once);
-  setTimeout(once, 20000);
-}
-function flushIdle() {
-  if (busy || backlog > 0) return;
-  const w = idleWaiters; idleWaiters = [];
-  for (const f of w) f();
-}
+// Langsung bila tab tersembunyi; pengaman 20 detik (lihat queue.js).
+export const whenIdle = fn => queue.whenIdle(fn);
+
+// Tab disembunyikan: rAF berhenti, jadi animasi yang sedang jalan tidak akan selesai. Batch itu diselesaikan
+// seketika (sisa event diterapkan tanpa animasi) dan host tidak menunggu. Saat tampil lagi papan disamakan ulang
+// (animasi lama yang tertinggal hanya menyentuh salinan tampilan lamanya).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenWake?.(); queue.hidden(); }
+  else for (const ms of [300, 1500]) setTimeout(() => { if (disp && queue.idle) syncBoard(disp); }, ms);
+});
+const whenHidden = () => new Promise(r => { hiddenWake = r; });
 
 export function playEvents(events, state, ctx) {
-  backlog++;
-  const p = tail.then(() => run(events, state, ctx));
-  tail = p.then(() => {
-    backlog--;
-    busy = false;
-    flushIdle();
-  });
-  return p;
+  return queue.push(() => run(events, state, ctx));
 }
 
 async function run(events, state, ctx) {
-  busy = true;
+  const backlog = queue.backlog;
   if (!disp) reset(state);
   const prev = disp, actor = prev.pending?.p ?? prev.turn;
   // instant: true = semua batch seketika; 'others' (mode otomatis) = hanya batch giliran pemain lain seketika.
-  const instant = opts.instant === true || (opts.instant === 'others' && actor !== ctx.me) || document.hidden || backlog > 6;
+  let instant = opts.instant === true || (opts.instant === 'others' && actor !== ctx.me) || document.hidden || backlog > 6;
   factor = baseFactor() * (actor === ctx.me ? 1 : 0.75) * (backlog > 2 ? 0.5 : 1);
   B.setSpeed(factor);
   const dctx = {
@@ -82,24 +72,36 @@ async function run(events, state, ctx) {
       const d = describe(ev, dctx);
       if (!d) { console.warn('[player] event tidak dikenal, dilewati:', ev?.type); continue; }
       if (d.log) ctx.log?.(d.log, ev);
-      if (instant) apply(ev, ctx);
-      else {
-        try { await animate(ev, d, ctx); } catch (e) { console.warn('[player] animasi gagal', ev.type, e); apply(ev, ctx); }
-        ctx.onStep?.(disp);
+      if (instant || document.hidden) { instant = true; apply(ev, ctx); continue; }
+      const D = disp;
+      let aborted = false;
+      try {
+        await Promise.race([animate(ev, d, ctx, D), whenHidden().then(() => { aborted = true; })]);
+      } catch (e) { console.warn('[player] animasi gagal', ev.type, e); apply(ev, ctx); }
+      hiddenWake = null;
+      if (aborted) {                     // sisa batch seketika, di salinan baru (animasi yatim tetap di salinan lama)
+        instant = true;
+        disp = structuredClone(D);
+        disp.players.forEach(q => { q.moving = false; });
+        if (ev.type !== 'coins') apply(ev, ctx);
+        continue;
       }
+      ctx.onStep?.(disp);
     }
   } catch (e) { console.warn('[player] batch gagal diputar, langsung ke state akhir', e); }
-  // Akhir batch: tampilan selalu disamakan dengan state otoritatif.
+  // Akhir batch: tampilan selalu disamakan dengan state otoritatif; galat di sini atau di onDone tidak boleh
+  // menghentikan antrean (BatchQueue juga menangkapnya).
   disp = structuredClone(state);
-  syncBoard(state);
+  try { syncBoard(state); } catch (e) { console.warn('[player] sync papan gagal', e); }
   factor = baseFactor();
   B.setSpeed(factor);
-  ctx.onDone?.(state);
+  try { ctx.onDone?.(state); } catch (e) { console.warn('[player] onDone gagal', e); }
 }
 
 // ---------- penerapan seketika (tanpa animasi) ----------
 
 function setPos(p, pos) { disp.players[p].pos = pos; }
+function setPosIn(D, p, pos) { D.players[p].pos = pos; }
 function apply(ev, ctx) {
   const pl = disp.players[ev.p];
   switch (ev.type) {
@@ -146,12 +148,12 @@ function syncBoard(state, light = false) {
 
 // ---------- animasi per event ----------
 
-async function animate(ev, d, ctx) {
-  const p = ev.p, pl = disp.players[p], me = ctx.me;
+async function animate(ev, d, ctx, D) {
+  const p = ev.p, pl = D.players[p], me = ctx.me;
   const toastD = () => d.title && toast(d.title, d.msg, d.kind);
   switch (ev.type) {
     case 'turn':
-      disp.turn = p;
+      D.turn = p;
       B.focus(p);
       if (p === me && !opts.auto) SFX.play('turn');
       return sleep(150);
@@ -171,7 +173,7 @@ async function animate(ev, d, ctx) {
       if (ev.path.length === 1 && Math.abs(to - pl.pos) > 1) await B.knock(p, to);
       else await B.hopPath(p, ev.path, () => SFX.play('hop'));
       pl.moving = false;
-      setPos(p, to); B.layout(disp.players);
+      setPosIn(D, p, to); B.layout(D.players);
       return;
     }
     case 'bounce':
@@ -180,7 +182,7 @@ async function animate(ev, d, ctx) {
     case 'ladder':
       toastD(); SFX.play('ladder');
       pl.moving = true; await B.climb(p, ev.from, ev.to); pl.moving = false;
-      setPos(p, ev.to); B.layout(disp.players);
+      setPosIn(D, p, ev.to); B.layout(D.players);
       SFX.play('good'); B.sparkle(p); miniConfetti(p);
       chatter(p, 'up', 'envy');
       await sleep(250);
@@ -191,7 +193,7 @@ async function animate(ev, d, ctx) {
       pl.moving = true;
       if (idx >= 0) await B.slide(p, idx); else await B.knock(p, ev.to);
       pl.moving = false;
-      setPos(p, ev.to); B.layout(disp.players);
+      setPosIn(D, p, ev.to); B.layout(D.players);
       B.camShake(0.25); SFX.play('bad');
       chatter(p, 'down', 'laugh');
       await B.squash(p);
@@ -205,7 +207,7 @@ async function animate(ev, d, ctx) {
       toastD(); SFX.play('bump'); B.camShake(0.15);
       if (pl.bot && rand(2)) say(p, pick(LINES.bumped));
       pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
-      setPos(p, ev.to); B.layout(disp.players);
+      setPosIn(D, p, ev.to); B.layout(D.players);
       return;
     case 'card_gain':
       SFX.play('card');
@@ -215,7 +217,7 @@ async function animate(ev, d, ctx) {
     case 'card_play': {
       const J = JURUS[ev.card];
       SFX.play('whoosh');
-      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${disp.players[ev.target]?.name ?? '?'}`);
+      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${D.players[ev.target]?.name ?? '?'}`);
       toastD();
       if (pl.bot && J?.kind === 'attack' && rand(100) < 70) say(p, pick(LINES.attack));
       if (pl.bot && J?.kind === 'self' && rand(2)) say(p, pick(LINES.putar));
@@ -227,14 +229,14 @@ async function animate(ev, d, ctx) {
       if (pl.bot) say(p, pick(LINES.defend));
       await B.shake(p);
       return sleep(600);
-    case 'effect': return animateEffect(ev, d, ctx);
+    case 'effect': return animateEffect(ev, d, ctx, D);
     case 'trap':
       toastD();
-      B.setTrap(ev.tile, false); shown.traps.delete(ev.tile); delete disp.traps[ev.tile];
+      B.setTrap(ev.tile, false); shown.traps.delete(ev.tile); delete D.traps[ev.tile];
       SFX.play('trap'); B.camShake(0.3);
       chatter(p, 'down', 'laugh');
       pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
-      setPos(p, ev.to); B.layout(disp.players);
+      setPosIn(D, p, ev.to); B.layout(D.players);
       return B.squash(p);
     case 'nasib':
       SFX.play('card');
@@ -252,7 +254,7 @@ async function animate(ev, d, ctx) {
       return sleep(450);
     case 'buy':
       toastD(); SFX.play('good');
-      if (ev.what === 'prop') { disp.owners[ev.tile] = p; B.setOwner(ev.tile, pl.color); shown.owners.set(ev.tile, pl.color); }
+      if (ev.what === 'prop') { D.owners[ev.tile] = p; B.setOwner(ev.tile, pl.color); shown.owners.set(ev.tile, pl.color); }
       if (ev.what === 'house') pl.house = true;
       B.sparkle(p, 0x24B988);
       return sleep(900);
@@ -281,7 +283,7 @@ async function animate(ev, d, ctx) {
       toastD(); SFX.play('good');
       B.setGenMark(p, ev.gen); shown.gen[p] = ev.gen;
       pl.moving = true; await B.knock(p, 1); pl.moving = false;
-      setPos(p, 1); B.layout(disp.players);
+      setPosIn(D, p, 1); B.layout(D.players);
       B.sparkle(p);
       return sleep(600);
     case 'over':
@@ -293,15 +295,15 @@ async function animate(ev, d, ctx) {
   }
 }
 
-async function animateEffect(ev, d, ctx) {
-  const p = ev.p, pl = disp.players[p], toastD = () => d.title && toast(d.title, d.msg, d.kind);
+async function animateEffect(ev, d, ctx, D) {
+  const p = ev.p, pl = D.players[p], toastD = () => d.title && toast(d.title, d.msg, d.kind);
   const attacked = () => { if (pl.bot && rand(100) < 75) setTimeout(() => say(p, pick(LINES.attacked)), 400 * factor); };
   switch (ev.kind) {
     case 'santet':
       toastD(); SFX.play('santet'); B.smoke(p); B.camShake(0.35);
       await B.tremble(p);
       pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
-      setPos(p, ev.to); B.layout(disp.players);
+      setPosIn(D, p, ev.to); B.layout(D.players);
       B.smoke(p); attacked();
       return sleep(300);
     case 'tilang':
@@ -310,12 +312,12 @@ async function animateEffect(ev, d, ctx) {
       await B.tremble(p, 0x2563EB);
       return sleep(300);
     case 'swap': {
-      const q = disp.players[ev.by];
+      const q = D.players[ev.by];
       toastD(); SFX.play('whoosh');
       pl.moving = q.moving = true;
       await B.swap(p, ev.by);
       pl.moving = q.moving = false;
-      setPos(p, ev.to); setPos(ev.by, ev.from); B.layout(disp.players);
+      setPosIn(D, p, ev.to); setPosIn(D, ev.by, ev.from); B.layout(D.players);
       attacked();
       return sleep(400);
     }
@@ -324,7 +326,7 @@ async function animateEffect(ev, d, ctx) {
       await B.tremble(p, 0x5B5F73);
       return sleep(300);
     case 'trap_set':
-      disp.traps[ev.tile] = ev.by; B.setTrap(ev.tile, true); shown.traps.add(ev.tile);
+      D.traps[ev.tile] = ev.by; B.setTrap(ev.tile, true); shown.traps.add(ev.tile);
       toastD(); SFX.play('pop');
       return sleep(900);
     case 'reverse':
