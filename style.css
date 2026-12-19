@@ -432,3 +432,58 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
 /* Grafis Rendah (R30): efek CSS yang memaksa browser menggambar ulang terus dimatikan */
 .lowfx .screen{backdrop-filter:none;background:rgba(190,225,250,.82)}
 .lowfx .roll:not(:disabled){animation:none;box-shadow:0 5px 0 var(--ink),0 0 0 6px #F6B51E88}
+
+/* ===== HP (≤ 600 px, Ruling R39): lobby satu kolom, HUD tidak saling tumpuk. Desktop tidak berubah. ===== */
+@media (max-width:600px){
+  /* lobby */
+  .lobby-card{grid-template-columns:minmax(0,1fr);width:100vw;max-height:100vh;box-sizing:border-box;padding:12px;gap:14px}
+  .lb-code{flex-wrap:wrap}
+  .lb-code b{font-size:30px;letter-spacing:3px}
+  .lb-chat{height:90px}
+  .presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .presets button{padding:6px 7px}
+  .presets button b{font-size:14px}
+  .presets button small{font-size:11px}
+  .lb-set .row2{flex-wrap:wrap;gap:4px}
+  .lb-set .seg,.lb-set .stepper,#lbPass,.lb-set .pw{width:100%;box-sizing:border-box}
+  .lb-actions .big{font-size:16px;padding:10px}
+
+  /* HUD: baris 1 jam + giliran, baris 2 tombol, lalu daftar pemain ringkas */
+  .top{top:6px;left:6px;right:6px;transform:none;gap:6px}
+  .top .pill{padding:5px 10px;font-size:15px}
+  .turn{gap:10px;flex:1;min-width:0;justify-content:space-between}
+  #turnName{overflow:hidden;text-overflow:ellipsis}
+  .tr{top:54px;right:6px;gap:5px}
+  .ib{width:40px;height:40px;font-size:18px}
+  .plist{top:100px;left:6px;max-height:34vh;padding:2px 6px 6px 2px;gap:4px}
+  .pc{width:200px;padding:3px 6px 3px 14px;gap:0 6px}
+  .pc::before{width:7px}
+  .pc .av{width:24px;height:24px;font-size:14px}
+  .pc .nm{font-size:13px}
+  .pc .ph{font-size:11px}
+  .pc .eco{display:none}            /* koin & syarat lawan: lihat detail pemain (ketuk kartunya) */
+  .pc .pos{font-size:13px;min-width:28px;padding:1px 5px}
+  .pc .cards{font-size:12px}
+  .pc.cur{transform:translateX(6px)}
+  .pdetail{left:6px!important;right:6px;width:auto}
+  .log{top:100px;right:6px;width:min(300px,calc(100vw - 12px));max-height:40vh}
+
+  /* bawah: tangan kartu kiri, dadu kanan, obrolan & dompet di atasnya */
+  .hand{left:6px;bottom:8px;transform:none}
+  .card{width:90px;height:124px;margin-left:-8px}
+  .card .art{font-size:28px}
+  .card .tt{font-size:12px;padding:3px 6px 4px}
+  .card .ds{display:none}
+  .card.usable:hover{transform:none}
+  .handHint,.camtip,.rx{display:none}
+  .roll{right:8px;bottom:8px;width:96px;height:96px;font-size:13px}
+  .roll span{font-size:28px}
+  .chat{left:6px;right:112px;bottom:142px;width:auto}
+  .wallet{left:6px;right:112px;bottom:190px;width:auto;padding:5px 10px}
+  .wallet .wcoin b{font-size:20px}
+  .wallet .wreqs{margin-top:3px}
+  .wallet .wreq{font-size:11px}
+  #toasts{top:150px;width:calc(100vw - 16px)}
+  .toast{min-width:0;max-width:100%;box-sizing:border-box;padding:8px 12px}
+  .toast b{font-size:17px}
+}
