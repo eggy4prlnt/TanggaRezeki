@@ -14,9 +14,10 @@ const prof = { name: 'Kamu', avatar: AVATARS[0], color: COLORS[0], ...load() };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prof)); } catch {} };
 
 export const PRESET_NOTE = {
-  kilat: 'Papan 100, tanpa koin, giliran 15 detik. Cepat.',
-  normal: 'Papan 150, koin Rezeki, syarat pensiun: nikah.',
-  seumur: 'Papan 200, properti, KPR, syarat lengkap, 2 generasi.',
+  // Durasi: simulasi semua-bot 4–10 pemain, 8 detik per giliran (README → Keseimbangan).
+  kilat: 'Papan 100, tanpa koin, giliran 15 detik. ±15–40 menit.',
+  normal: 'Papan 150, koin Rezeki, Kasino, syarat pensiun: nikah. ±35–75 menit.',
+  seumur: 'Papan 200, properti, KPR, syarat lengkap, 2 generasi. ±1–2 jam.',
 };
 
 let H = {};

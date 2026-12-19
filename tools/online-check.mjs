@@ -75,6 +75,12 @@ const DRIVER = `
     const $ = s => document.querySelector(s);
     if (!$('#netOverlay') || !$('#netOverlay').classList.contains('hidden')) return;
     if (!window.__holdCard && $('#cardDlg') && !$('#cardDlg').classList.contains('hidden')) { $('#cdOk')?.click(); return; }
+    // Kasino (R48): hasil sendiri → OKE; tawaran rolet → "Nggak main". Audit (R49): sasaran memilih jawaban pertama.
+    if ($('#casino') && !$('#casino').classList.contains('hidden')) { const b = $('#csOk') || $('#csSkip'); if (b) { b.click(); return; } }
+    if ($('#audit .au-box.mine') && !$('#audit').classList.contains('hidden')) {
+      const o = [...document.querySelectorAll('#audit .au-opt')].find(x => !x.disabled && !x.classList.contains('live'));
+      if (o) { o.click(); return; }
+    }
     const modal = $('#modal') && !$('#modal').classList.contains('hidden');
     if (modal) {
       const h3 = $('#mbox h3')?.textContent || '';

@@ -23,7 +23,9 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
 - **Bot** untuk mengisi kursi kosong, plus mode **🤖 Main lawan bot** untuk main sendiri.
 - **Papan 3D** (Three.js) dengan 3 ukuran: 100, 150, 200 petak. Tiap papan punya fase hidup, ular, dan tangga
   sendiri, lengkap dengan kota kecil di sekelilingnya.
-- **9 kartu Jurus** untuk menyerang, mengusili, atau menangkis lawan (Santet, Tilang, Begal, Orang Dalam, Ruqyah, …).
+- **10 kartu Jurus** untuk menyerang, mengusili, atau menangkis lawan (Santet, Tilang, Begal, Audit, Orang Dalam, …).
+- **🧾 Audit**: lawan harus menang minigame 8 detik (6 jenis, diundi) yang ditonton semua orang, atau mundur.
+- **🎰 Kasino**: petak rolet Amerika (0/00, 12 jenis taruhan) dengan meja yang ditonton langsung semua pemain.
 - **20 kartu Nasib** dengan kejadian khas Indonesia; sebagian hanya muncul di fase hidup tertentu.
 - **Mekanik panjang** yang bisa dinyalakan per room: Rezeki (koin), Properti, Syarat pensiun, sampai 3 Generasi.
 - **3 preset** (🏃 Kilat, 🎲 Normal, 🏠 Seumur Hidup; durasi lihat [Preset](#preset)) atau atur sendiri.
@@ -106,10 +108,24 @@ Semua angka di bawah diambil dari kode (`src/core/`) dan sama dengan isi Panduan
 | 📱 Sebar Pinjol | serang | Pasang jebakan di depan lawan; yang kena mundur 6 / 10 / 12 |
 | 🗺️ Salah Jalan | serang | Lemparan dadu lawan berikutnya jalan mundur |
 | ↩️ Putar Balik | diri sendiri | Lemparan dadumu berikutnya jalan mundur (kabur dari ular, atau balik ke kaki tangga) |
+| 🧾 Audit | serang | Lawan main satu minigame 8 detik; salah atau kehabisan waktu = mundur 3 / 5 / 8 petak |
 | 🤝 Orang Dalam | tangkis | Batalkan serangan ke kamu |
 | 📿 Ruqyah | tangkis | Pantulkan serangan ke pengirimnya |
 
 Saat diserang, kamu punya 8 detik untuk menangkis kalau memegang Orang Dalam atau Ruqyah.
+
+**Minigame Audit.** Tiap Audit mengundi satu minigame (tidak sama dengan Audit sebelumnya di room itu). Semua pemain
+dan penonton melihat soal, hitung mundur, pilihan sasaran, dan hasilnya; hanya sasaran yang bisa menjawab. Server
+yang memeriksa jawaban dan batas waktunya. Sasaran yang putus atau autopilot = kehabisan waktu.
+
+| Minigame | Tugas |
+|---|---|
+| 🧾 Cek Kuitansi | Jumlahkan 3–4 kuitansi, pilih totalnya dari 4 pilihan |
+| 🕵️ Kuitansi Palsu | Temukan 1 dari 6 kuitansi yang angka dan tulisannya beda, atau stempelnya salah |
+| 🔢 Urutkan Nominal | Ketuk 4 nominal dari yang terkecil |
+| 🔖 Ingat Stempel | 4 dokumen terlihat 2 detik lalu ditutup; pilih yang tadi LUNAS (+2 detik) |
+| 🪙 Hitung Koin | Tumpukan koin terlihat 2 detik; pilih jumlahnya (+2 detik) |
+| ✍️ Tanda Tangan Asli | Pilih tanda tangan yang persis sama dengan contoh |
 
 **Kartu Nasib.** Kondangan, Mudik Lebaran, Grup WA Keluarga, Serangan Fajar, Lomba 17 Agustus, Ditawari MLM, Bonus
 Akhir Tahun, dan lainnya. Hasilnya ditentukan lemparan dadu. Kartu berjudul fase (mis. *Merantau: Kos Murah*,
@@ -125,6 +141,13 @@ hasilnya cuma koin tidak ikut diundi.
 - **Utang pinjol**: kena jebakan Pinjol atau ular pinjol → utang +30, ditagih 10 koin tiap 3 giliranmu sampai lunas.
 - **Kurang bayar**: tiap 5 koin kekurangan = mundur 1 petak (maks. 10 petak).
 - Petak **🏠 KPR**: kesempatan beli rumah seharga 60 koin.
+- Petak **🎰 Kasino** (2 / 3 / 4 petak di papan 100 / 150 / 200, bisa dimatikan di pengaturan room): punya ≥ 25 koin
+  → boleh main rolet sekali, taruhan 25 / 50 / 100 (yang terjangkau). Roda Amerika 0, 00, 1–36. Bayaran bersih
+  (taruhan kembali kalau menang): angka 35×, split 17×, street 11×, corner 8×, lima angka 0-00-1-2-3 6×, enam angka
+  5×, lusin dan kolom 2×, 1–18 / 19–36 / merah / hitam / genap / ganjil 1× (kalah kalau keluar 0 atau 00). Hasil
+  putaran dari server; semua pemain dan penonton melihat meja, taruhan yang sedang disusun, roda, dan hasilnya.
+  Giliran menunggu sampai penjudi menekan OKE. Penghargaan **Raja Judi** (untung terbesar) dan **Bandar Ketawa**
+  (rugi terbesar).
 
 **Properti.** Butuh Rezeki. Mendarat di petak PROPERTI yang belum ada pemiliknya → boleh dibeli; pemain lain yang
 mendarat di situ bayar sewa ke kamu. Harga properti ikut dihitung di skor dan turun ke generasi berikutnya.
@@ -146,16 +169,15 @@ Pensiun di generasi terakhir = finis (juara menurut urutan finis, lihat di atas)
 
 ## Preset
 
-| Preset | Papan | Rezeki | Syarat pensiun | Generasi | Properti | Waktu giliran | Durasi simulasi (10 pemain) |
-|---|---|---|---|---|---|---|---|
-| 🏃 Kilat | 100 | mati | Mati | 1 | mati | 15 dtk | rata-rata 287 giliran ≈ 38 menit |
-| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | 30 dtk | rata-rata 577 giliran ≈ 77 menit |
-| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | 30 dtk | rata-rata 931 giliran ≈ 124 menit |
+| Preset | Papan | Rezeki | Syarat pensiun | Generasi | Properti | Kasino | Waktu giliran | Label di menu | Simulasi 4 · 10 pemain |
+|---|---|---|---|---|---|---|---|---|---|
+| 🏃 Kilat | 100 | mati | Mati | 1 | mati | (butuh Rezeki) | 15 dtk | ±15–40 menit | 17 · 38 menit |
+| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | nyala | 30 dtk | ±35–75 menit | 34 · 72 menit |
+| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | nyala | 30 dtk | ±1–2 jam | 59 · 122 menit |
 
 Ketiganya memakai intensitas Jurus Normal dan tanpa batas waktu. Durasi dihitung 8 detik per giliran; lihat
-[Keseimbangan](#keseimbangan). Sejak game jalan terus sampai 3 pemain finis, game 10 pemain ±1,3–1,5× lebih lama
-dari label preset di menu (Kilat ±20–30, Normal ±45–60 menit); dengan pemain lebih sedikit game jauh lebih pendek,
-dan **Batas waktu game** (30/60/90 menit) bisa dipakai untuk memotongnya.
+[Keseimbangan](#keseimbangan). Game jalan terus sampai 3 pemain finis, jadi makin banyak pemain makin lama; label di
+menu dan lobby memakai rentang 4–10 pemain. **Batas waktu game** (30/60/90 menit) bisa dipakai untuk memotongnya.
 
 ## Pengaturan room
 
@@ -168,6 +190,7 @@ Hanya host yang bisa mengubah; pemain lain melihatnya langsung di lobby.
 | Syarat pensiun | Mati · Ringan · Lengkap | Ringan: harus nikah. Lengkap: nikah, rumah, tabungan. |
 | Generasi | 1 · 2 · 3 | Setelah pensiun, anak melanjutkan dari petak 1. |
 | Properti | Mati · Nyala | Beli petak usaha, tarik sewa dari lawan. |
+| Kasino | Nyala · Mati | Petak rolet 🎰 (taruhan 25–100 koin). Hanya berlaku kalau Rezeki menyala. |
 | Intensitas Jurus | Santai · Normal · Brutal | Seberapa sakit kartu serangan. |
 | Waktu giliran | 10 · 15 · 30 · 60 detik | Habis → dadu dilempar otomatis. |
 | Batas waktu game | Bebas · 30 · 60 · 90 menit | Waktu habis → yang sudah finis di depan, sisanya dari skor. |
@@ -330,10 +353,12 @@ main.html, style.css                                  halaman game
 assets/landing/                                       gambar halaman depan
 src/
   config.js        VERSION
-  core/            aturan murni tanpa DOM: state, engine, papan, kartu, balance, bot, skor, settings
-    rules/         gerak, Jurus, Rezeki, Properti, pensiun
+  core/            aturan murni tanpa DOM: state, engine, papan, kartu, balance, bot, skor, settings, roulette
+    rules/         gerak, Jurus, Rezeki, Properti, pensiun, Kasino, Audit
+    audit/         generator soal minigame Audit (satu modul per minigame, deterministik dari seed)
   net/             host.js (HostSession), client.js, protocol.js, transport WebSocket + memori, sha256
-  ui/              Three.js (board3d, decor), HUD, lobby, menu, layar akhir, gambar share, panduan, suara
+  ui/              Three.js (board3d, decor), HUD, lobby, menu, layar akhir, gambar share, panduan, suara,
+                   meja Kasino (casino.js), overlay Audit (audit.js + audit/<minigame>.js)
 server/            main.mjs (HTTP + /ws), rooms.mjs (room + kedaluwarsa), db.mjs (SQLite), static.mjs
 tests/             node --test
 sim/               simulasi semua-bot untuk keseimbangan
@@ -372,20 +397,34 @@ Simulasi semua kursi bot (`src/core/bot.js`), dihitung 8 detik per giliran:
 node sim/simulate.mjs --preset kilat|normal|seumur --players 10 --games 2000
 ```
 
-Hasil (10 pemain, 2000 game, seed 1), dengan akhir game "sampai 3 pemain finis" (Ruling R45):
+Hasil (1000 game per baris, seed 1) dengan akhir game "sampai 3 pemain finis" (R45), kartu Audit dan petak Kasino
+(R48/R49):
 
-| Preset | Target label | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 |
-|---|---|---|---|---|
-| Kilat (papan 100) | 150–225 giliran (20–30 mnt) | 286,8 · 279 · 375 | 31,2 | 38,2 · 50,0 |
-| Normal (papan 150) | 337–450 giliran (45–60 mnt) | 577,3 · 547 · 821 | 62,9 | 77,0 · 109,5 |
-| Seumur Hidup (papan 200, 2 generasi) | 450–899 giliran (≥ 60 mnt) | 930,5 · 920 · 1099 | 98,7 | 124,1 · 146,5 |
+| Preset | Pemain | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 | Audit · putaran rolet per game |
+|---|---|---|---|---|---|
+| Kilat (papan 100) | 10 | 281,7 · 274 · 365 | 30,6 | 37,6 · 48,7 | 6,6 · — |
+| | 6 | 178,0 · 172 · 233 | 33,6 | 23,7 · 31,1 | 4,1 · — |
+| | 4 | 128,5 · 123 · 174 | 39,4 | 17,1 · 23,2 | 2,9 · — |
+| | 2 | 51,8 · 49 · 77 | 26,8 | 6,9 · 10,3 | 1,2 · — |
+| Normal (papan 150) | 10 | 543,2 · 513 · 767 | 59,0 | 72,4 · 102,3 | 12,5 · 2,8 |
+| | 6 | 345,1 · 328 · 504 | 66,1 | 46,0 · 67,2 | 7,8 · 1,7 |
+| | 4 | 253,5 · 238 · 381 | 80,9 | 33,8 · 50,8 | 5,6 · 1,1 |
+| | 2 | 93,4 · 81 · 155 | 48,2 | 12,4 · 20,7 | 2,2 · 0,5 |
+| Seumur Hidup (papan 200, 2 generasi) | 10 | 911,6 · 895 · 1084 | 96,6 | 121,5 · 144,5 | 14,2 · 1,3 |
+| | 6 | 604,4 · 594 · 737 | 111,1 | 80,6 · 98,3 | 9,7 · 0,9 |
+| | 4 | 439,8 · 429 · 548 | 130,9 | 58,6 · 73,1 | 7,3 · 0,7 |
+| | 2 | 184,9 · 178 · 248 | 94,6 | 24,7 · 33,1 | 3,3 · 0,3 |
 
-Sebelum R45 (game selesai di pemain pertama yang finis) angkanya 207,9 / 396,9 / 720,9 giliran (27,7 / 52,9 /
-96,1 menit), jadi Kilat dan Normal dengan 10 pemain sekarang di atas target labelnya. Papan sengaja belum disetel
-ulang; pakai Batas waktu game kalau perlu.
+(2 pemain tetap selesai di finis pertama.) Dibanding sebelum Audit dan Kasino (10 pemain: 286,8 / 577,3 / 930,5
+giliran, 2000 game) jumlah giliran tidak naik (sedikit lebih rendah; penyebabnya tidak diurai). Waktu sungguhan per Audit (±10–13 detik) dan per putaran rolet (±15–25 detik) lebih panjang dari 8 detik, tapi
+dengan ±13 Audit dan ±3 putaran per game Normal 10 pemain tambahannya hanya ±3 menit. Label preset (±15–40, ±35–75
+menit, ±1–2 jam) diambil dari rentang 4–10 pemain di tabel ini.
 
-Dengan pemain lebih sedikit (300 game): Kilat 2 pemain 52,1 / 6 pemain 185,6 giliran; Normal 88,3 / 363,6;
-Seumur Hidup 187,6 / 619,7. (2 pemain tetap selesai di finis pertama.)
+**Kasino dan koin.** Peluang rolet Amerika merugikan penjudi (rata-rata −5,3% per taruhan), jadi koin tidak
+membengkak: 300 game Normal 10 pemain berakhir dengan rata-rata 31,6 koin per pemain dengan Kasino dan 31,4 tanpa
+Kasino (Seumur Hidup 93,5 vs 93,7). Yang bisa terjadi adalah satu tebakan angka yang kena: taruhan 25 di satu angka
+= +875 koin (taruhan 100 = +3500), dan koin ikut dihitung di skor pemain yang belum finis. Bot jarang main (hanya
+kalau punya ≥ 50 koin lebih, setengahnya, kebanyakan taruhan 25 di merah/hitam/genap/ganjil/1–18/19–36).
 
 Satu game Kilat sungguhan dengan 10 kursi (5 browser yang diklik otomatis + 5 bot, `tools/ten-check.mjs`) selesai
 dalam 18 menit 5 detik (184 giliran, rata-rata 5,9 detik per giliran) — diukur sebelum R43–R46 (langkah bidak

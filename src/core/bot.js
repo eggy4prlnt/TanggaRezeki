@@ -19,8 +19,8 @@ export const BOT = {
   attackPct: 55,     // peluang menyerang (seperti botPlan di preview)
   tukarMinGap: 8,    // Tukar Nasib hanya ke lawan yang ≥ 8 petak di depan
   leaderPct: 70,     // kebanyakan menyerang yang memimpin
-  casinoRich: 80,    // Kasino (R48): main hanya bila koin di atas cadangan ≥ 80 ...
-  casinoPct: 40,     // ... dan peluang 40%
+  casinoRich: 50,    // Kasino (R48): main hanya bila koin di atas cadangan ≥ 50 ...
+  casinoPct: 50,     // ... dan peluang 50%
   casinoBigPct: 15,  // taruhan 50 (sisanya 25)
 };
 const SIMPLE_BETS = ['red', 'black', 'even', 'odd', 'low', 'high'];
