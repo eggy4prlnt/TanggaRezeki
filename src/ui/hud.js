@@ -52,7 +52,7 @@ export function renderHud(state, mySeat, extra = {}) {
   pl.replaceChildren(frag);
   wirePlist(pl);
   renderWallet(state, mySeat);
-  if (H.detail != null) renderDetail();
+  if (H.detail != null) renderDetail(); else $('#pdetail')?.remove();
   const cur = state.players[turnP];
   if (cur && !state.over) {
     $('#turnName').textContent = turnP === mySeat ? 'Giliranmu!' : `Giliran ${cur.name}`;
