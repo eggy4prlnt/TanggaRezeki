@@ -21,6 +21,17 @@ const R = (o = {}) => {
   return s;
 };
 
+// Kartu berjudul fase hanya diundi di fasenya (Ruling R37). Tes kartu koin memakai kartu fase Punya Usaha, jadi
+// fase petak 8–11 papan uji diberi id 'usaha' dan kumpulan kartunya = kartu umum + kartu Punya Usaha.
+const POOL = NASIB.filter(c => !c.phase || c.phase === 'usaha');
+const usaha = s => {
+  const ph = s.customBoard.phases.find(p => p.from <= 11 && p.to >= 11), old = ph.id;
+  ph.id = 'usaha';
+  for (const pl of s.players) pl.seenPhases = pl.seenPhases.map(x => (x === old ? 'usaha' : x));
+  return s;
+};
+const U = o => usaha(R(o));
+
 test('start coins', () => {
   assert.equal(R().players[0].coins, BAL.startCoins.sedang);
   assert.equal(game({ settings: { rezeki: 'banyak' } }).players[1].coins, BAL.startCoins.banyak);
@@ -218,23 +229,23 @@ test('shortfall moves back', () => {
 });
 
 test('nasib coins', () => {
-  const idx = NASIB.findIndex(c => c.rows.some(([, , , fx]) => fx.coins === 20 && !fx.move));
+  const idx = POOL.findIndex(c => c.rows.some(([, , , fx]) => fx.coins === 20 && !fx.move));
   assert.ok(idx >= 0);
-  const row = NASIB[idx].rows.find(([, , , fx]) => fx.coins === 20 && !fx.move);
-  const r = apply(R({ players: [{ pos: 9 }, {}] }), ROLL(0), seqRand([1, idx, row[0] - 1, 0, 0, 0]));
+  const row = POOL[idx].rows.find(([, , , fx]) => fx.coins === 20 && !fx.move);
+  const r = apply(U({ players: [{ pos: 9 }, {}] }), ROLL(0), seqRand([1, idx, row[0] - 1, 0, 0, 0]));
   assert.equal(r.state.players[0].coins, 40 + 20);
   assert.ok(ofType(r.events, 'coins').some(e => e.delta === 20 && e.p === 0));
   // negatif
-  const ni = NASIB.findIndex(c => c.rows.some(([, , , fx]) => fx.coins < 0 && !fx.move));
-  const nrow = NASIB[ni].rows.find(([, , , fx]) => fx.coins < 0 && !fx.move);
-  const n = apply(R({ players: [{ pos: 9 }, {}] }), ROLL(0), seqRand([1, ni, nrow[0] - 1, 0, 0, 0]));
+  const ni = POOL.findIndex(c => c.rows.some(([, , , fx]) => fx.coins < 0 && !fx.move));
+  const nrow = POOL[ni].rows.find(([, , , fx]) => fx.coins < 0 && !fx.move);
+  const n = apply(U({ players: [{ pos: 9 }, {}] }), ROLL(0), seqRand([1, ni, nrow[0] - 1, 0, 0, 0]));
   assert.equal(n.state.players[0].coins, 40 + nrow[3].coins);
 });
 
 test('nasib shortfall does not trigger a new tile', () => {
-  const ni = NASIB.findIndex(c => c.rows.some(([, , , fx]) => fx.coins < 0 && !fx.move));
-  const nrow = NASIB[ni].rows.find(([, , , fx]) => fx.coins < 0 && !fx.move);
-  const r = apply(R({ players: [{ pos: 9, coins: 0 }, {}] }), ROLL(0), seqRand([1, ni, nrow[0] - 1]));
+  const ni = POOL.findIndex(c => c.rows.some(([, , , fx]) => fx.coins < 0 && !fx.move));
+  const nrow = POOL[ni].rows.find(([, , , fx]) => fx.coins < 0 && !fx.move);
+  const r = apply(U({ players: [{ pos: 9, coins: 0 }, {}] }), ROLL(0), seqRand([1, ni, nrow[0] - 1]));
   const lost = Math.min(BAL.shortfallMaxTiles, Math.ceil(-nrow[3].coins / BAL.shortfallTilesPer));
   assert.equal(r.state.players[0].pos, 11 - lost);
   assert.equal(r.state.players[0].coins, 0);
@@ -254,23 +265,42 @@ test('continuation survives JSON', () => {
 
 // Rezeki mati: kartu Nasib yang semua hasilnya hanya koin (atau kosong) tidak ikut diundi.
 test('Rezeki mati: kartu Nasib khusus koin dilewati', () => {
-  const live = NASIB.filter(c => c.rows.some(([, , , fx]) => fx.move || fx.card || fx.skip));
-  assert.ok(live.length < NASIB.length);
+  const live = POOL.filter(c => c.rows.some(([, , , fx]) => fx.move || fx.card || fx.skip));
+  assert.ok(live.length < POOL.length);
   const titles = new Set();
   for (let k = 0; k < live.length; k++) {
     // dadu 3 (8→11 Nasib), kartu ke-k dari kumpulan yang berlaku, dadu nasib 1
-    const r = apply(game({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, k, 0, 0, 0, 0, 0]));
+    const r = apply(usaha(game({ players: [{ pos: 8 }, {}] })), ROLL(0), seqRand([2, k, 0, 0, 0, 0, 0]));
     titles.add(ofType(r.events, 'nasib')[0].title);
   }
   assert.deepEqual([...titles].sort(), live.map(c => c.title).sort());
   // Rezeki menyala: semua kartu tetap bisa keluar, termasuk yang dilewati saat Rezeki mati
-  const last = NASIB.length - 1;
-  const r = apply(R({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, last, 0, 0, 0, 0, 0]));
-  assert.equal(ofType(r.events, 'nasib')[0].title, NASIB[last].title);
-  const excluded = NASIB.filter(c => !live.includes(c));
+  const last = POOL.length - 1;
+  const r = apply(U({ players: [{ pos: 8 }, {}] }), ROLL(0), seqRand([2, last, 0, 0, 0, 0, 0]));
+  assert.equal(ofType(r.events, 'nasib')[0].title, POOL[last].title);
+  const excluded = POOL.filter(c => !live.includes(c));
   assert.deepEqual(excluded.map(c => c.title), ['Punya Usaha: Pajak Datang']);
-  const xi = NASIB.indexOf(excluded[0]);
-  const rx = apply(R({ players: [{ pos: 8, coins: 40 }, {}] }), ROLL(0), seqRand([2, xi, 0, 0, 0, 0, 0]));
+  const xi = POOL.indexOf(excluded[0]);
+  const rx = apply(U({ players: [{ pos: 8, coins: 40 }, {}] }), ROLL(0), seqRand([2, xi, 0, 0, 0, 0, 0]));
   assert.equal(ofType(rx.events, 'nasib')[0].title, 'Punya Usaha: Pajak Datang');
   assert.deepEqual(ofType(rx.events, 'coins'), [{ type: 'coins', p: 0, delta: -20, reason: 'nasib' }]);
+});
+
+// Ruling R37: kartu Nasib berjudul fase (Remaja:, Merantau:, Punya Usaha:, Punya Cucu:) hanya untuk pemain di fase itu.
+test('R37: phase-titled Nasib cards are drawn only in their own phase', () => {
+  const titlesAt = (mk, n) => {
+    const t = new Set();
+    for (let k = 0; k < n + 3; k++) t.add(ofType(apply(mk(), ROLL(0), seqRand([2, k, 0, 0, 0, 0, 0])).events, 'nasib')[0].title);
+    return t;
+  };
+  const general = NASIB.filter(c => !c.phase).map(c => c.title);
+  // fase Bayi (papan uji): hanya kartu umum
+  const bayi = titlesAt(() => R({ players: [{ pos: 8 }, {}] }), NASIB.length);
+  assert.deepEqual([...bayi].sort(), [...general].sort());
+  // fase Punya Usaha: kartu umum + kartu Punya Usaha saja
+  const us = titlesAt(() => U({ players: [{ pos: 8 }, {}] }), NASIB.length);
+  assert.deepEqual([...us].sort(), POOL.map(c => c.title).sort());
+  for (const t of us) assert.ok(!/^(Remaja|Merantau|Punya Cucu):/.test(t), t);
+  // setiap kartu berjudul fase membawa id fase yang ada di papan 200
+  for (const c of NASIB) if (/^(Remaja|Merantau|Punya Usaha|Punya Cucu):/.test(c.title)) assert.ok(c.phase, c.title);
 });

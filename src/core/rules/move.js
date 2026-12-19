@@ -3,6 +3,7 @@
 import { NASIB, NASIB_NO_REZEKI, effectValues } from '../cards.js';
 import { MAX_HAND, boardOf, drawCard } from '../state.js';
 import { BAL } from '../balance.js';
+import { phaseOf } from '../boards.js';
 import { onPropertyTile, onKprTile, checkMarried } from './property.js';
 import { rezekiOn, paySalary, gain, pay, addDebt, isPinjolSnake, sogokCost } from './rezeki.js';
 
@@ -146,7 +147,9 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
 // `move` (petak baru harus diresolusi); mundur karena kekurangan koin tidak dihitung.
 export function applyNasib(state, p, rand, ev) {
   const pl = state.players[p];
-  const pool = rezekiOn(state) ? NASIB : NASIB_NO_REZEKI;
+  // Kartu berjudul fase hanya untuk pemain yang sedang di fase itu (Ruling R37).
+  const ph = phaseOf(boardOf(state), pl.pos)?.id;
+  const pool = (rezekiOn(state) ? NASIB : NASIB_NO_REZEKI).filter(c => !c.phase || c.phase === ph);
   const card = pool[rand(pool.length)];
   const roll = rand(6) + 1;
   const [, , text, fx] = card.rows.find(([lo, hi]) => roll >= lo && roll <= hi);
