@@ -7,6 +7,7 @@ import { ClientSession } from '../src/net/client.js';
 import { peerHostTransport, peerConnect, peerDisconnect, peerSignalingOk } from '../src/net/transport-peer.js';
 import { newRoomCode } from '../src/net/protocol.js';
 import { takeOver, resumeHost } from '../src/net/migration.js';
+import { clock, rand, makeStorage } from '../src/ui/runtime.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -28,16 +29,10 @@ function button(label, fn) {
   $('controls').append(b);
 }
 
-const clock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id) };
 // Beberapa tab di satu browser berbagi localStorage: tiap tab memakai awalan kunci sendiri (?ns=…, bawaan
 // 'host' atau nama klien) supaya token/simpanan host tidak tertukar — seperti browser yang berbeda.
 const ns = (params.get('ns') ?? (role === 'host' ? 'host' : params.get('name') ?? 'Ani')) + ':';
-const storage = {
-  get: k => { const v = localStorage.getItem(ns + k); return v == null ? null : JSON.parse(v); },
-  set: (k, v) => localStorage.setItem(ns + k, JSON.stringify(v)),
-  remove: k => localStorage.removeItem(ns + k),
-};
-const rand = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+const storage = makeStorage(localStorage, ns);
 const brief = m => ({ ...m, state: m.state ? `{round:${m.state.round},turn:${m.state.turn},over:${m.state.over}}` : undefined,
   events: m.events?.map(e => e.type) });
 

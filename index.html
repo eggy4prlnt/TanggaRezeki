@@ -34,9 +34,13 @@
       <div class="fld">Jumlah bot
         <div class="stepper">
           <button class="stick sm" id="botMinus">−</button>
-          <b id="botCount">5</b>
+          <b id="botCount">3</b>
           <button class="stick sm" id="botPlus">+</button>
         </div>
+      </div>
+      <div class="fld">Mode permainan
+        <div class="seg" id="presetSeg"><button type="button" data-v="kilat">⚡ Kilat</button><button type="button" data-v="normal" class="on">🎲 Normal</button><button type="button" data-v="seumur">🏖️ Seumur Hidup</button></div>
+        <small class="note" id="presetNote"></small>
       </div>
       <button class="stick big yellow" id="btnStart">MULAI MAIN</button>
       <div class="menu-row"><button class="stick big" id="btnMenuGuide">📖 PANDUAN</button><button class="stick big" id="btnMenuSettings">⚙️ PENGATURAN</button></div>
@@ -67,8 +71,9 @@
     <div class="handHint" id="handHint"></div>
 
     <div class="rx stick" id="rx">
-      <button>😭</button><button>🤣</button><button>😤</button><button>🙏</button><button>🔥</button>
+      <button type="button">😭</button><button type="button">🤣</button><button type="button">😤</button><button type="button">🙏</button><button type="button">🔥</button>
     </div>
+    <form class="chat stick" id="chatForm" autocomplete="off"><input id="chatIn" maxlength="120" placeholder="Ketik obrolan…" aria-label="Obrolan"><button type="submit" aria-label="Kirim obrolan">➤</button></form>
     <button class="stick roll" id="btnRoll" disabled><span>🎲</span>LEMPAR<br>DADU</button>
 
     <div class="camtip stick" id="camtip">🖱️ Kiri: putar · Kanan: geser · Scroll: zoom</div>
@@ -79,23 +84,8 @@
   <div id="cardfx" class="hidden"></div>
 
   <!-- ===== Modal ===== -->
-  <div id="modal" class="hidden"><div class="mbox stick" id="mbox"></div></div>
+  <div id="modal" class="hidden" role="dialog" aria-modal="true"><div class="mbox stick" id="mbox"></div></div>
 
-  <!-- Sementara (Task 11): papan 3D sebagai latar menu. Alur permainan & lobby menyusul (Task 12). -->
-  <script type="module">
-    import * as B from './src/ui/board3d.js';
-    import * as PREFS from './src/ui/prefs.js';
-    import * as GL from './src/ui/glossary.js';
-    import { getBoard } from './src/core/boards.js';
-    const board = getBoard(100);
-    B.init(document.querySelector('#scene'));
-    B.buildBoard(board);
-    GL.setBoard(board);
-    PREFS.apply();
-    B.setTipProvider(info => info.tile ? GL.tileTip(info.tile) : `<div class="tt-row"><div><b>${info.tip}</b></div></div>`);
-    document.querySelector('#btnMenuGuide').onclick = () => GL.open();
-    document.querySelector('#btnMenuSettings').onclick = () => PREFS.open();
-    requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));
-  </script>
+  <script type="module" src="src/ui/app.js"></script>
 </body>
 </html>

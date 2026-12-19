@@ -1,0 +1,450 @@
+// player.js — pemutar events: tiap batch event dari sesi dianimasikan berurutan (antrean), lengkap dengan suara,
+// toast, balon obrolan bot, kartu terbang, konfeti/asap/guncangan. Hanya tampilan: posisi, koin, jebakan, dan
+// pemilik dibaca dari event lalu disamakan dengan state akhir batch. Tidak ada aturan main di sini.
+//
+// playEvents(events, state, ctx) → Promise (selesai saat batch ini selesai diputar).
+//   ctx: { me, board, log(line), onStep?(dispState), onDone?(state) }
+// Animasi giliran pemain lain memakai durasi ×0.75. Antrean panjang (klien tertinggal) dipercepat, dan
+// tab tersembunyi / antrean sangat panjang / opsi `instant` (khusus dev) menerapkan event seketika.
+import * as B from './board3d.js';
+import * as SFX from './sfx.js';
+import * as PREFS from './prefs.js';
+import { describe, esc, fmtDelta } from './describe.js';
+import { JURUS } from '../core/cards.js';
+import { rand } from './runtime.js';
+
+const $ = s => document.querySelector(s);
+const pick = arr => arr[rand(arr.length)];
+
+const opts = { auto: false, instant: false, autoFactor: 0.12 };
+let factor = 1;               // pengali durasi untuk batch yang sedang diputar
+let disp = null;              // state tampilan (salinan state terakhir, diubah per event)
+let tail = Promise.resolve();
+let backlog = 0;              // batch yang belum selesai (termasuk yang sedang diputar)
+let busy = false;
+let idleWaiters = [];
+const shown = { traps: new Set(), owners: new Map(), gen: [] };
+
+export function configure(o) { Object.assign(opts, o); }
+export const displayState = () => disp;
+export const speedFactor = () => factor;
+
+// Mulai game baru / pindah sesi: state awal tanpa animasi.
+export function reset(state) {
+  disp = structuredClone(state);
+  shown.traps.clear(); shown.owners.clear(); shown.gen = [];
+  syncBoard(state);
+}
+
+const baseFactor = () => (opts.auto ? opts.autoFactor : PREFS.speed());
+const sleep = ms => new Promise(r => setTimeout(r, ms * factor));
+
+// Panggil fn saat antrean kosong (dipakai HostSession.gate: jeda bot dan timer giliran mulai setelah animasi).
+// Pengaman: paling lama 20 detik, supaya game tidak pernah macet karena animasi yang tersangkut.
+export function whenIdle(fn) {
+  if (!busy && backlog === 0) return fn();
+  let done = false;
+  const once = () => { if (!done) { done = true; fn(); } };
+  idleWaiters.push(once);
+  setTimeout(once, 20000);
+}
+function flushIdle() {
+  if (busy || backlog > 0) return;
+  const w = idleWaiters; idleWaiters = [];
+  for (const f of w) f();
+}
+
+export function playEvents(events, state, ctx) {
+  backlog++;
+  const p = tail.then(() => run(events, state, ctx));
+  tail = p.then(() => {
+    backlog--;
+    busy = false;
+    flushIdle();
+  });
+  return p;
+}
+
+async function run(events, state, ctx) {
+  busy = true;
+  if (!disp) reset(state);
+  const prev = disp, actor = prev.pending?.p ?? prev.turn;
+  // instant: true = semua batch seketika; 'others' (mode otomatis) = hanya batch giliran pemain lain seketika.
+  const instant = opts.instant === true || (opts.instant === 'others' && actor !== ctx.me) || document.hidden || backlog > 6;
+  factor = baseFactor() * (actor === ctx.me ? 1 : 0.75) * (backlog > 2 ? 0.5 : 1);
+  B.setSpeed(factor);
+  const dctx = {
+    get state() { return disp; }, me: ctx.me, board: ctx.board,
+    pos: p => disp.players[p].pos, trapOwner: tile => disp.traps[tile],
+  };
+  try {
+    for (const ev of events) {
+      const d = describe(ev, dctx);
+      if (!d) { console.warn('[player] event tidak dikenal, dilewati:', ev?.type); continue; }
+      if (d.log) ctx.log?.(d.log, ev);
+      if (instant) apply(ev, ctx);
+      else {
+        try { await animate(ev, d, ctx); } catch (e) { console.warn('[player] animasi gagal', ev.type, e); apply(ev, ctx); }
+        ctx.onStep?.(disp);
+      }
+    }
+  } catch (e) { console.warn('[player] batch gagal diputar, langsung ke state akhir', e); }
+  // Akhir batch: tampilan selalu disamakan dengan state otoritatif.
+  disp = structuredClone(state);
+  syncBoard(state);
+  factor = baseFactor();
+  B.setSpeed(factor);
+  ctx.onDone?.(state);
+}
+
+// ---------- penerapan seketika (tanpa animasi) ----------
+
+function setPos(p, pos) { disp.players[p].pos = pos; }
+function apply(ev, ctx) {
+  const pl = disp.players[ev.p];
+  switch (ev.type) {
+    case 'turn': disp.turn = ev.p; break;
+    case 'move': setPos(ev.p, ev.path[ev.path.length - 1]); break;
+    case 'ladder': case 'snake': case 'senggol': case 'trap': setPos(ev.p, ev.to); if (ev.type === 'trap') delete disp.traps[ev.tile]; break;
+    case 'effect':
+      if (ev.kind === 'santet') setPos(ev.p, ev.to);
+      if (ev.kind === 'swap') { setPos(ev.p, ev.to); setPos(ev.by, ev.from); }
+      if (ev.kind === 'trap_set') disp.traps[ev.tile] = ev.by;
+      if (ev.kind === 'tilang') pl.skip++;
+      if (ev.kind === 'reverse') pl.reverse = true;
+      break;
+    case 'coins': pl.coins += ev.delta; break;
+    case 'buy':
+      if (ev.what === 'prop') disp.owners[ev.tile] = ev.p;
+      if (ev.what === 'house') pl.house = true;
+      break;
+    case 'married': pl.married = true; break;
+    case 'newgen': pl.gen = ev.gen; pl.coins = ev.coins; setPos(ev.p, 1); pl.married = false; break;
+    default: break;
+  }
+  if (pl && ev.type !== 'coins') syncBoard(disp, true);
+}
+
+// Samakan papan 3D dengan state: posisi bidak, jebakan, pemilik properti, tanda generasi.
+function syncBoard(state, light = false) {
+  B.layout(state.players);
+  const traps = new Set(Object.keys(state.traps ?? {}).map(Number));
+  for (const t of shown.traps) if (!traps.has(t)) { B.setTrap(t, false); shown.traps.delete(t); }
+  for (const t of traps) if (!shown.traps.has(t)) { B.setTrap(t, true); shown.traps.add(t); }
+  if (light) return;
+  const owners = state.owners ?? {};
+  for (const [t, c] of shown.owners) {
+    const o = owners[t];
+    if (o == null || state.players[o].color !== c) { B.setOwner(t, null); shown.owners.delete(t); }
+  }
+  for (const [t, o] of Object.entries(owners)) {
+    const c = state.players[o].color;
+    if (shown.owners.get(+t) !== c) { B.setOwner(+t, c); shown.owners.set(+t, c); }
+  }
+  state.players.forEach((p, i) => { if (shown.gen[i] !== p.gen) { B.setGenMark(i, p.gen); shown.gen[i] = p.gen; } });
+}
+
+// ---------- animasi per event ----------
+
+async function animate(ev, d, ctx) {
+  const p = ev.p, pl = disp.players[p], me = ctx.me;
+  const toastD = () => d.title && toast(d.title, d.msg, d.kind);
+  switch (ev.type) {
+    case 'turn':
+      disp.turn = p;
+      B.focus(p);
+      if (p === me && !opts.auto) SFX.play('turn');
+      return sleep(150);
+    case 'skip':
+      toastD(); SFX.play('siren');
+      return sleep(1400);
+    case 'dice': {
+      SFX.play('dice');
+      await B.rollDice3D(ev.n, p);
+      SFX.play('diceLand');
+      rollBadge(ev.n);
+      return sleep(550);
+    }
+    case 'move': {
+      const to = ev.path[ev.path.length - 1];
+      pl.moving = true;
+      if (ev.path.length === 1 && Math.abs(to - pl.pos) > 1) await B.knock(p, to);
+      else await B.hopPath(p, ev.path, () => SFX.play('hop'));
+      pl.moving = false;
+      setPos(p, to); B.layout(disp.players);
+      return;
+    }
+    case 'bounce':
+      toastD(); SFX.play('bump');
+      return sleep(300);
+    case 'ladder':
+      toastD(); SFX.play('ladder');
+      pl.moving = true; await B.climb(p, ev.from, ev.to); pl.moving = false;
+      setPos(p, ev.to); B.layout(disp.players);
+      SFX.play('good'); B.sparkle(p); miniConfetti(p);
+      chatter(p, 'up', 'envy');
+      await sleep(250);
+      return B.celebrate(p);
+    case 'snake': {
+      toastD(); SFX.play('snake');
+      const idx = ctx.board.snakes.findIndex(s => s.from === ev.from);
+      pl.moving = true;
+      if (idx >= 0) await B.slide(p, idx); else await B.knock(p, ev.to);
+      pl.moving = false;
+      setPos(p, ev.to); B.layout(disp.players);
+      B.camShake(0.25); SFX.play('bad');
+      chatter(p, 'down', 'laugh');
+      await B.squash(p);
+      return sleep(300);
+    }
+    case 'sogok':
+      toastD(); SFX.play('shield'); B.sparkle(p, 0xF6B51E);
+      if (pl.bot && rand(2)) say(p, pick(LINES.sogok));
+      return sleep(1000);
+    case 'senggol':
+      toastD(); SFX.play('bump'); B.camShake(0.15);
+      if (pl.bot && rand(2)) say(p, pick(LINES.bumped));
+      pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
+      setPos(p, ev.to); B.layout(disp.players);
+      return;
+    case 'card_gain':
+      SFX.play('card');
+      if (p === me && ev.card) cardFx(ev.card, 'Kartu baru!');
+      toastD();
+      return sleep(p === me ? 1100 : 700);
+    case 'card_play': {
+      const J = JURUS[ev.card];
+      SFX.play('whoosh');
+      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${disp.players[ev.target]?.name ?? '?'}`);
+      toastD();
+      if (pl.bot && J?.kind === 'attack' && rand(100) < 70) say(p, pick(LINES.attack));
+      if (pl.bot && J?.kind === 'self' && rand(2)) say(p, pick(LINES.putar));
+      return sleep(1500);
+    }
+    case 'defend':
+      toastD(); SFX.play('shield');
+      B.sparkle(p, ev.card === 'RUQYAH' ? 0x14B8C4 : 0x24B988);
+      if (pl.bot) say(p, pick(LINES.defend));
+      await B.shake(p);
+      return sleep(600);
+    case 'effect': return animateEffect(ev, d, ctx);
+    case 'trap':
+      toastD();
+      B.setTrap(ev.tile, false); shown.traps.delete(ev.tile); delete disp.traps[ev.tile];
+      SFX.play('trap'); B.camShake(0.3);
+      chatter(p, 'down', 'laugh');
+      pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
+      setPos(p, ev.to); B.layout(disp.players);
+      return B.squash(p);
+    case 'nasib':
+      SFX.play('card');
+      toast(`❓ NASIB: ${ev.title}`, `${pl.name} ambil kartu Nasib…`, 'jur');
+      await sleep(700);
+      SFX.play('dice');
+      await B.rollDice3D(ev.roll, p);
+      SFX.play('diceLand'); rollBadge(ev.roll);
+      toastD();
+      return sleep(900);
+    case 'coins':
+      pl.coins += ev.delta;
+      floatText(p, `${fmtDelta(ev.delta)} 💰`, ev.delta >= 0 ? 'gain' : 'loss');
+      if (d.title) { toastD(); SFX.play('bad'); } else SFX.play(ev.delta >= 0 ? 'pop' : 'bump');
+      return sleep(450);
+    case 'buy':
+      toastD(); SFX.play('good');
+      if (ev.what === 'prop') { disp.owners[ev.tile] = p; B.setOwner(ev.tile, pl.color); shown.owners.set(ev.tile, pl.color); }
+      if (ev.what === 'house') pl.house = true;
+      B.sparkle(p, 0x24B988);
+      return sleep(900);
+    case 'rent':
+      toastD(); SFX.play('bad');
+      if (pl.bot && rand(2)) say(p, pick(LINES.rent));
+      return sleep(900);
+    case 'married':
+      pl.married = true;
+      toastD(); SFX.play('good'); B.sparkle(p, 0xFF7EB6); miniConfetti(p);
+      if (pl.bot && rand(2)) say(p, pick(LINES.married));
+      return sleep(1000);
+    case 'retire_reject':
+      toastD(); SFX.play('bad');
+      if (pl.bot) say(p, pick(LINES.down));
+      await B.tremble(p, 0xFF4B59);
+      return sleep(400);
+    case 'retire':
+      toastD(); SFX.play('win');
+      bigConfetti(80);
+      if (pl.bot) say(p, pick(LINES.win));
+      await B.celebrate(p);
+      return sleep(800);
+    case 'newgen':
+      pl.gen = ev.gen; pl.coins = ev.coins; pl.married = false;
+      toastD(); SFX.play('good');
+      B.setGenMark(p, ev.gen); shown.gen[p] = ev.gen;
+      pl.moving = true; await B.knock(p, 1); pl.moving = false;
+      setPos(p, 1); B.layout(disp.players);
+      B.sparkle(p);
+      return sleep(600);
+    case 'over':
+      toastD(); SFX.play('win');
+      bigConfetti(200);
+      return sleep(1800);
+    default:
+      return;
+  }
+}
+
+async function animateEffect(ev, d, ctx) {
+  const p = ev.p, pl = disp.players[p], toastD = () => d.title && toast(d.title, d.msg, d.kind);
+  const attacked = () => { if (pl.bot && rand(100) < 75) setTimeout(() => say(p, pick(LINES.attacked)), 400 * factor); };
+  switch (ev.kind) {
+    case 'santet':
+      toastD(); SFX.play('santet'); B.smoke(p); B.camShake(0.35);
+      await B.tremble(p);
+      pl.moving = true; await B.knock(p, ev.to); pl.moving = false;
+      setPos(p, ev.to); B.layout(disp.players);
+      B.smoke(p); attacked();
+      return sleep(300);
+    case 'tilang':
+      pl.skip++;
+      toastD(); SFX.play('siren'); attacked();
+      await B.tremble(p, 0x2563EB);
+      return sleep(300);
+    case 'swap': {
+      const q = disp.players[ev.by];
+      toastD(); SFX.play('whoosh');
+      pl.moving = q.moving = true;
+      await B.swap(p, ev.by);
+      pl.moving = q.moving = false;
+      setPos(p, ev.to); setPos(ev.by, ev.from); B.layout(disp.players);
+      attacked();
+      return sleep(400);
+    }
+    case 'begal':
+      toastD(); SFX.play('bad'); attacked();
+      await B.tremble(p, 0x5B5F73);
+      return sleep(300);
+    case 'trap_set':
+      disp.traps[ev.tile] = ev.by; B.setTrap(ev.tile, true); shown.traps.add(ev.tile);
+      toastD(); SFX.play('pop');
+      return sleep(900);
+    case 'reverse':
+      pl.reverse = true;
+      if (ev.by === p) return sleep(300);
+      toastD(); SFX.play('bad'); attacked();
+      await B.tremble(p, 0xB5179E);
+      return sleep(300);
+    default:
+      console.warn('[player] efek tidak dikenal, dilewati:', ev.kind);
+  }
+}
+
+// ---------- toast: satu banner pada satu waktu (antrean) ----------
+// Bila antrean menumpuk, tiap banner tampil lebih singkat; yang paling lama dibuang (tetap ada di Riwayat).
+const toastQ = [];
+let toastBusy = false;
+export function toast(title, msg, kind = '') {
+  if (opts.instant === true || document.hidden) return;
+  toastQ.push({ title, msg, kind });
+  if (toastQ.length > 3) toastQ.splice(0, toastQ.length - 3);
+  if (!toastBusy) nextToast();
+}
+async function nextToast() {
+  const t = toastQ.shift();
+  if (!t) { toastBusy = false; return; }
+  toastBusy = true;
+  const el = document.createElement('div');
+  el.className = 'toast stick ' + (t.kind || '');
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<b>${esc(t.title)}</b><small>${esc(t.msg)}</small>`;
+  $('#toasts').replaceChildren(el);
+  const f = Math.max(factor, 0.25);   // tetap terbaca walau animasi dipercepat
+  await new Promise(r => setTimeout(r, (toastQ.length ? 1100 : 2400) * f));
+  el.classList.add('out');
+  await new Promise(r => setTimeout(r, 220));
+  el.remove();
+  nextToast();
+}
+
+// ---------- efek layar ----------
+
+function rollBadge(n) {
+  const sp = B.diceScreenPos(), el = document.createElement('div');
+  el.className = 'rollnum'; el.textContent = n;
+  el.style.left = sp.x + 'px'; el.style.top = sp.y + 'px';
+  $('#labels').appendChild(el); setTimeout(() => el.remove(), 1500);
+}
+function floatText(i, text, cls) {
+  const pos = B.screenPos(i), el = document.createElement('div');
+  el.className = 'floaty ' + cls; el.textContent = text;
+  el.style.left = pos.x + 'px'; el.style.top = (pos.y - 10) + 'px';
+  $('#labels').appendChild(el); setTimeout(() => el.remove(), 1400);
+}
+// Emoji reaksi di atas bidak kursi i (dari sesi: siapa pun yang mengirim).
+export function react(i, emoji) {
+  if (!disp?.players[i]) return;
+  const pos = B.screenPos(i), el = document.createElement('div');
+  el.className = 'react'; el.textContent = emoji;
+  el.style.left = (pos.x + 44) + 'px'; el.style.top = pos.y + 'px';   // di samping, tidak menutupi balon obrolan
+  $('#labels').appendChild(el); setTimeout(() => el.remove(), 1700);
+}
+
+// Balon obrolan di atas bidak (bot dan chat pemain). force: tetap tampil walau obrolan bot dimatikan.
+export function say(i, text, force = false) {
+  if ((!PREFS.cfg.chat && !force) || !disp?.players[i] || document.hidden) return;
+  const el = document.createElement('div');
+  el.className = 'bubble'; el.textContent = text;
+  el.style.setProperty('--c', disp.players[i].color);
+  $('#labels').appendChild(el);
+  const t0 = performance.now(), life = force ? 4000 : 2800;
+  (function f() {
+    const pos = B.screenPos(i);
+    el.style.left = pos.x + 'px'; el.style.top = (pos.y - 30) + 'px';
+    if (performance.now() - t0 < life) requestAnimationFrame(f); else el.remove();
+  })();
+  SFX.play('pop');
+}
+// Pelaku (bot) dan/atau satu bot penonton berkomentar.
+function chatter(p, self, others) {
+  const pl = disp.players[p];
+  if (pl.bot && rand(100) < 65) say(p, pick(LINES[self]));
+  const watchers = disp.players.map((q, i) => i).filter(i => i !== p && disp.players[i].bot);
+  if (watchers.length && rand(100) < 55) setTimeout(() => say(pick(watchers), pick(LINES[others])), 700 * factor);
+}
+
+export function cardFx(key, caption) {
+  const J = JURUS[key], box = $('#cardfx');
+  if (!J || !box) return;
+  box.innerHTML = `<div class="fxcard stick"><div class="h" style="background:${J.color}">JURUS · ${J.tag}</div>
+    <div class="art" style="background:${J.bg}">${J.icon}</div><div class="tt">${J.name}</div><div class="ds">${J.desc}</div></div>
+    <div class="fxcap">${esc(caption)}</div>`;
+  box.classList.remove('hidden');
+  clearTimeout(cardFx.t); cardFx.t = setTimeout(() => box.classList.add('hidden'), 1600);
+}
+
+let confettiFn = null;
+import('https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/+esm').then(m => { confettiFn = m.default; }).catch(() => {});
+function miniConfetti(i) {
+  if (!confettiFn || opts.auto) return;
+  const p = B.screenPos(i);
+  confettiFn({ particleCount: 40, spread: 70, startVelocity: 28, origin: { x: p.x / innerWidth, y: p.y / innerHeight }, scalar: 0.8 });
+}
+export function bigConfetti(n = 200) {
+  if (!confettiFn) return;
+  confettiFn({ particleCount: opts.auto ? Math.min(n, 60) : n, spread: 90 });
+}
+
+const LINES = {
+  down:     ['Yah… 😭', 'Kok gini amat hidupku', 'Sabar, sabar…', 'Astagfirullah 😩', 'Mental breakdown 🫠', 'Ya Allah cobaan apa lagi'],
+  laugh:    ['Wkwkwk 🤣', 'Kasian deh lu 😜', 'Rasain!', 'Ngakak 😂', 'Turut berduka 🤭', 'Makanya jangan sombong'],
+  up:       ['Rezeki anak soleh 😎', 'Gacor kang! 🔥', 'Alhamdulillah 🙏', 'Ez game', 'Jalur langit ✨', 'Minggir, orang sukses lewat'],
+  envy:     ['Curang ih 😤', 'Pasti pake orang dalam', 'Hoki doang 🙄', 'Iri bilang bos', 'Nepotisme nih!'],
+  attack:   ['Maaf ya 😈', 'Hehe sorry bos', 'Gak ada yang abadi 😏', 'Rasakan ini!', 'Bisnis ya bisnis', 'Sini kamu!'],
+  attacked: ['Awas ya kubales! 😡', 'Dendam kesumat 😤', 'Tega kamu…', 'HEH!', 'Kuingat mukamu 👀', 'Ga ada akhlak!'],
+  defend:   ['Ga mempan 😎', 'Orangku banyak 😏', 'Nice try', 'Kebal, bos', 'Wleee 😝'],
+  bumped:   ['Woy antri dong!', 'Senggol bacok? 😤', 'Minggir lu!'],
+  win:      ['GG semua! 🏖️', 'Pensiun duluan yaa 👋', 'Selamat tinggal kantor!'],
+  putar:    ['Mundur selangkah, maju seribu langkah 😎', 'Taktik, bos', 'Ular? Ogah!'],
+  sogok:    ['Uang pelicin, bos 😏', 'Damai aja ya, Pak Ular', 'Wani piro? 💸'],
+  rent:     ['Mahal amat sewanya 😩', 'Juragan pelit!', 'Bon dulu boleh?'],
+  married:  ['Sah! 💍', 'Akhirnya laku juga 🥹', 'Undangan menyusul ya'],
+};

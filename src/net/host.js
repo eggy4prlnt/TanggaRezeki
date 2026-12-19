@@ -40,8 +40,8 @@ export class HostSession {
   // `connect` (opsional, sama dengan ClientSession): dipakai untuk mencari hostGen lebih tinggi saat tidak ada lalu
   // lintas dari klien manusia selama 20 detik (R13: host ini mungkin sempat kehilangan jaringan dan sudah digantikan).
   constructor({ transport, storage, clock, rand, hostPlayer, code, botDelayMs = HOST.botDelayMs, snapshot = null,
-    connect = null }) {
-    Object.assign(this, { transport, storage, clock, rand, botDelayMs, connect });
+    connect = null, gate = null }) {
+    Object.assign(this, { transport, storage, clock, rand, botDelayMs, connect, gate });
     this.lastHumanAt = clock.now();  // pesan terakhir dari klien manusia mana pun
     this.nextProbeAt = 0;
     this.probesInFlight = 0;
@@ -413,14 +413,22 @@ export class HostSession {
     return { bot: false, ms: pend.kind === 'defend' ? HOST.defendMs : s.settings.turnSec * 1000 };
   }
 
+  // `gate` (opsional, dipasang UI): gate(start) memanggil start setelah animasi lokal selesai, jadi jeda bot dan
+  // batas waktu manusia baru mulai dihitung saat pemain host melihat keadaan terbaru. Commit yang lebih baru
+  // membatalkan start yang masih menunggu.
   _arm(plan) {
     this._clear('timer');
     const no = this.commitNo;
-    this.timer = this.clock.setTimeout(() => {
-      this.timer = null;
-      if (this.disposed || no !== this.commitNo || !this._state || this._state.over) return;
-      if (plan.bot) this._botAct(); else this._expire();
-    }, plan.ms);
+    const start = () => {
+      if (this.disposed || no !== this.commitNo) return;
+      this._clear('timer');
+      this.timer = this.clock.setTimeout(() => {
+        this.timer = null;
+        if (this.disposed || no !== this.commitNo || !this._state || this._state.over) return;
+        if (plan.bot) this._botAct(); else this._expire();
+      }, plan.ms);
+    };
+    if (this.gate) this.gate(start); else start();
   }
 
   _botAct() {
