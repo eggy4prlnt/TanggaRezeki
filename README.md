@@ -146,7 +146,7 @@ hasilnya cuma koin tidak ikut diundi.
   samping LEMPAR DADU kalau koinmu ≥ 25. Sekali per giliran: pasang satu taruhan 25 / 50 / 100 (yang terjangkau) atau
   tidak jadi main. Waktu giliran berhenti selama meja terbuka (meja punya waktu sendiri, minimal 20 detik) dan mulai
   penuh lagi setelah kamu menekan OKE di hasilnya; lalu kamu tetap melempar dadu seperti biasa. Roda Amerika 0, 00, 1–36. Bayaran bersih
-  (taruhan kembali kalau menang): angka 35×, split 17×, street 11×, corner 8×, lima angka 0-00-1-2-3 6×, enam angka
+  (taruhan kembali kalau menang), **untung paling banyak +200 koin per putaran**: angka 35×, split 17×, street 11×, corner 8×, lima angka 0-00-1-2-3 6×, enam angka
   5×, lusin dan kolom 2×, 1–18 / 19–36 / merah / hitam / genap / ganjil 1× (kalah kalau keluar 0 atau 00). Hasil
   putaran dari server; semua pemain dan penonton melihat meja, taruhan yang sedang disusun, roda, dan hasilnya.
   Bot kadang ikut berjudi (sekitar 1 dari 10 giliran saat koinnya longgar), kursi autopilot tidak pernah. Penghargaan **Raja Judi** (untung terbesar) dan **Bandar Ketawa**

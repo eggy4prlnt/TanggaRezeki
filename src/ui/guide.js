@@ -10,7 +10,7 @@ import { SENGGOL_BACK } from '../core/rules/move.js';
 import { PINJOL_TITLE, sogokCost } from '../core/rules/rezeki.js';
 import { NIKAH_PHASE } from '../core/rules/property.js';
 import { HOST } from '../net/host.js';
-import { BET_TYPES, STAKES } from '../core/roulette.js';
+import { BET_TYPES, STAKES, WIN_CAP } from '../core/roulette.js';
 import { GAMES, AUDIT_TIME } from '../core/audit/index.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -113,7 +113,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
   if (on.kasino) {
     const ex = t => `${BET_TYPES[t].pay}:1`;
     tabs.push({ key: 'kasino', label: 'Kasino', sections: [
-      { note: `Rolet Amerika (0, 00, 1–36). Di giliranmu, sebelum melempar dadu, tekan 🎰 JUDI (di samping LEMPAR DADU; koin minimal ${STAKES[0]}, sekali per giliran): pasang satu taruhan ${STAKES.join(' / ')} koin (hanya yang terjangkau), atau tidak main. Waktu giliran berhenti selama meja terbuka dan penuh lagi sesudah OKE, lalu kamu tetap melempar dadu. Semua pemain dan penonton melihat meja, taruhannya, dan roda yang sama. Menang = taruhan kembali + bayaran; kalah = taruhan hilang. 0 dan 00 kalah untuk semua taruhan luar.`, rows: [
+      { note: `Rolet Amerika (0, 00, 1–36). Di giliranmu, sebelum melempar dadu, tekan 🎰 JUDI (di samping LEMPAR DADU; koin minimal ${STAKES[0]}, sekali per giliran): pasang satu taruhan ${STAKES.join(' / ')} koin (hanya yang terjangkau), atau tidak main. Waktu giliran berhenti selama meja terbuka dan penuh lagi sesudah OKE, lalu kamu tetap melempar dadu. Semua pemain dan penonton melihat meja, taruhannya, dan roda yang sama. Menang = taruhan kembali + bayaran, tapi untung paling banyak +${WIN_CAP} koin per putaran; kalah = taruhan hilang. 0 dan 00 kalah untuk semua taruhan luar.`, rows: [
         row('1️⃣', 'Satu angka', `Satu kotak angka (termasuk 0 / 00). Bayar ${ex('n')}.`),
         row('2️⃣', 'Split', `Garis di antara 2 angka bersebelahan. Bayar ${ex('sp')}.`),
         row('3️⃣', 'Street', `Tepi luar satu baris 3 angka (juga 0-1-2, 00-2-3). Bayar ${ex('st')}.`),

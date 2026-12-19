@@ -191,3 +191,14 @@ test('playerDetail: public info only — card count, properties with rent, flags
   assert.equal(k.coins, null); assert.deepEqual(k.props, []); assert.deepEqual(k.reqs, []); assert.equal(k.me, true);
   assert.ok(!k.stats.some(x => x.label === 'Kena pinjol'), 'pinjol stat only with Rezeki');
 });
+
+test('R50/R52: JUDI dicatat di Riwayat tanpa toast; kemenangan rolet yang kena batas ditandai "(maks)"', () => {
+  const st = game(), ctx = { state: st, me: 0, board: getBoard(st.size) };
+  const g = describe({ type: 'gamble', p: 1 }, ctx);
+  assert.equal(g.title, null);
+  assert.match(g.log, /buka meja Kasino/);
+  const capped = describe({ type: 'roulette', p: 1, bet: 'n:17', stake: 25, n: 17, win: true, net: 200, capped: true }, ctx);
+  assert.match(capped.log, /menang \+200 \(maks\) koin/);
+  const plain = describe({ type: 'roulette', p: 1, bet: 'red', stake: 25, n: 32, win: true, net: 25 }, ctx);
+  assert.doesNotMatch(plain.log, /maks/);
+});

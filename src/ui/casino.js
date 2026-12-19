@@ -7,7 +7,7 @@
 // Meja digambar SVG gaya stiker (felt hijau, garis tinta, font Nunito). ≤ 600 px: meja tegak (3 kolom × 12 baris) dengan
 // panel di sampingnya; lebih lebar: meja mendatar seperti meja kasino sungguhan. Tidak ada aturan di sini: taruhan sah,
 // bayaran, dan warna dibaca dari core/roulette.js.
-import { BETS, BET_TYPES, WHEEL, DOUBLE_ZERO, numLabel, colorOf, betText, settle } from '../core/roulette.js';
+import { BETS, BET_TYPES, WHEEL, DOUBLE_ZERO, numLabel, colorOf, betText, settle, WIN_CAP } from '../core/roulette.js';
 import { esc } from './describe.js';
 import * as SFX from './sfx.js';
 
@@ -227,9 +227,12 @@ function sendLive() { S.hooks.live({ stake: S.stake, bet: S.bet }); }
 
 function readout(key, hover = false) {
   const b = key && BETS.get(key);
-  if (!b) return '<span class="cs-hint">Ketuk angka, garis, atau kotak di meja untuk pasang taruhan.</span>';
+  if (!b) return `<span class="cs-hint">Ketuk angka, garis, atau kotak di meja untuk pasang taruhan. Untung maks +${WIN_CAP} per putaran.</span>`;
   const t = BET_TYPES[b.t];
-  return `<b>${hover ? '👆 ' : '🎯 '}${esc(betText(key))}</b><span>${esc(t.name)} · bayar ${t.pay}:1</span>`;
+  // Ruling R52: untung bersih per putaran maks WIN_CAP; tampilkan untung kalau menang dengan taruhan terpilih.
+  const stake = S.stake ?? S.stakes?.[0] ?? 25, full = stake * t.pay;
+  const gain = full > WIN_CAP ? `<b class="cs-cap">menang +${WIN_CAP} (maks)</b>` : `menang +${full}`;
+  return `<b>${hover ? '👆 ' : '🎯 '}${esc(betText(key))}</b><span>${esc(t.name)} · bayar ${t.pay}:1 · ${gain} · maks +${WIN_CAP}</span>`;
 }
 
 const who = () => (S.mine ? 'Kamu' : S.ctx?.players?.[S.seat]?.name ?? '?');
@@ -369,7 +372,7 @@ export async function spin(ev, D, me, factor = 1, instant = false) {
   const { win } = settle(ev.bet, ev.stake, ev.n);
   r.querySelector('.cs-res').innerHTML = `<div class="cs-num ${c}">${numLabel(ev.n)}</div>
     <div class="cs-out ${win ? 'win' : 'lose'}"><b>${numLabel(ev.n)} ${cname}!</b>
-    <span>${esc(who())} ${win ? `menang <b>+${ev.net}</b> koin 🎉` : `kalah <b>${ev.stake}</b> koin 😭`}</span></div>`;
+    <span>${esc(who())} ${win ? `menang <b>+${ev.net}${ev.capped ? ' (maks)' : ''}</b> koin 🎉` : `kalah <b>${ev.stake}</b> koin 😭`}</span></div>`;
   const n = r.querySelector('.rt-hl');
   if (n) { const [a, b] = numAt(ev.n), [x, y] = P(a, b); n.appendChild(el('circle', { cx: x, cy: y, r: U * 0.48, fill: 'none', stroke: '#fff', 'stroke-width': 6, class: 'rt-win' })); }
   SFX.play(win ? 'win' : 'bad');

@@ -121,7 +121,7 @@ export function describe(ev, ctx) {
     case 'gamble': return out(null, `🎰 ${name} buka meja Kasino.`);   // Ruling R50: tombol JUDI
     case 'roulette': {
       const c = { red: 'merah', black: 'hitam', green: 'hijau' }[colorOf(ev.n)];
-      const res = ev.win ? `menang +${ev.net} koin` : `kalah ${ev.stake} koin`;
+      const res = ev.win ? `menang +${ev.net}${ev.capped ? ' (maks)' : ''} koin` : `kalah ${ev.stake} koin`;   // R52
       return out(`🎰 ${numLabel(ev.n)} ${c.toUpperCase()}! ${ev.win ? 'MENANG' : 'KALAH'}`, `${name} pasang ${ev.stake} di ${betText(ev.bet)}, ${res}.`,
         ev.win ? 'good' : 'bad', `🎰 Kasino: ${name} pasang ${ev.stake} koin di ${betText(ev.bet)} → keluar ${numLabel(ev.n)} ${c}, ${res}.`);
     }

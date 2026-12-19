@@ -571,6 +571,7 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
 .cs-read{display:flex;flex-direction:column;gap:2px;font-weight:800;font-size:14px;color:#454c6d;min-height:40px}
 .cs-read b{font-size:18px;color:var(--ink);font-weight:900}
 .cs-hint{font-weight:800;font-size:14px;color:#5a6286}
+.cs-read .cs-cap{font-size:inherit;color:#c2185b}
 .cs-btns{display:flex;flex-direction:column;gap:8px}
 .cs-btns .big{padding:12px;font-size:20px;font-weight:900}
 .cs-btns button:not(.big){padding:8px;font-weight:900;font-size:15px}
