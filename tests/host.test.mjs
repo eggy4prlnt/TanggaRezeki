@@ -99,8 +99,13 @@ test('join rejections', () => {
   assert.equal(ok.last(MSG.WELCOME).seat, 2);
   assert.ok(!JSON.stringify(ok.msgs).includes('kunci'), 'password never sent to clients');
   env.host.start();
-  expectReject({ name: 'Dodi', password: 'kunci' }, 'sudah_mulai');
-  expectReject({ name: 'Dodi', token: 'palsu', password: 'kunci' }, 'sudah_mulai');
+  // R47: game sudah mulai → penonton, tapi password tetap wajib.
+  expectReject({ name: 'Dodi' }, 'password_salah');
+  expectReject({ name: 'Dodi', token: 'palsu' }, 'password_salah');
+  const v = client(env.net);
+  v.hello({ name: 'Dodi', password: 'kunci' });
+  assert.equal(v.last(MSG.WELCOME).seat, null);
+  assert.equal(v.last(MSG.WELCOME).spectator, true);
 });
 
 test('lobby: bots, settings, removeSeat, kick broadcast LOBBY', () => {
@@ -389,7 +394,8 @@ test('restore (server restart) re-issues the pending decision; players come back
   assert.equal(host2.state.owners[tile], 1);
   const bad = client(env.net);
   bad.hello({ name: 'Ani', token: 'PALSU' });
-  assert.equal(bad.last(MSG.REJECT).reason, 'sudah_mulai');
+  assert.equal(bad.last(MSG.WELCOME).spectator, true, 'unknown token mid-game → spectator (R47), not a seat');
+  assert.equal(host2.seats.length, 2);
 });
 
 test('time limit', () => {
@@ -643,4 +649,82 @@ test('R43: SEEN cap grows with long batches (6 hops + ladder + Nasib) and stays 
     { type: 'nasib' }, { type: 'move', path: [7, 8, 9, 10] }, { type: 'snake' }, { type: 'card_gain' }];
   assert.ok(animCapMs(long) > 15_000, `cap ${animCapMs(long)}`);
   assert.equal(animCapMs(Array(100).fill({ type: 'snake' })), HOST.ackCapMaxMs);
+});
+
+// ---------- Ruling R47: penonton ----------
+
+test('R47: joining mid-game makes a spectator: gets the filtered state, cannot act, never counted or waited for', () => {
+  const env = setup({ settings: { turnSec: 30 }, names: ['Ani'], bots: 1 });
+  const [ani] = env.clients;
+  env.host.start();
+  const v = client(env.net);
+  v.hello({ name: 'Vino', avatar: '👀' });
+  const w = v.last(MSG.WELCOME);
+  assert.equal(w.seat, null); assert.equal(w.spectator, true); assert.ok(w.token);
+  const st = v.last(MSG.STATE);
+  assert.ok(st, 'spectator receives the current state right away');
+  assert.equal(st.state.players.length, 3);
+  for (const p of st.state.players) assert.ok(!Array.isArray(p.cards), 'no hand is visible to a spectator');
+  assert.equal(typeof st.state.deck, 'number');
+  assert.equal(st.spectators, 1);
+  assert.equal(env.host.seats.length, 3);
+  assert.equal(env.host.state.players.length, 3);
+  // tidak bisa bertindak
+  const before = env.host.seq;
+  v.intent({ type: 'ROLL', p: 0 });
+  v.conn.send({ type: MSG.READY, ready: true });
+  v.conn.send({ type: MSG.OWNER, op: 'start' });
+  assert.equal(env.host.seq, before);
+  assert.equal(env.host.state.pending.p, 0);
+  // obrolan dan reaksi diteruskan dengan nama penonton
+  v.conn.send({ type: MSG.CHAT, text: 'halo' });
+  v.conn.send({ type: MSG.REACT, emoji: '🔥' });
+  assert.deepEqual(ani.last(MSG.CHAT), { type: MSG.CHAT, seat: null, name: '👀 Vino', text: 'halo' });
+  assert.equal(ani.last(MSG.REACT).name, '👀 Vino');
+  // STATE berikutnya juga sampai ke penonton; SEEN penonton tidak ditunggu
+  v.conn.send({ type: MSG.SEEN, seq: -5 });
+  ani.conn.send({ type: MSG.SEEN, seq: 0 });
+  env.owner.intent({ type: 'ROLL' });
+  assert.ok(v.last(MSG.STATE).seq > st.seq);
+  assert.equal(env.host.seats.length, 3);
+});
+
+test('R47: spectator resumes with its token; snapshot keeps it; cap of 20 connected spectators', () => {
+  const env = setup({ names: ['Ani'] });
+  env.host.start();
+  const v = client(env.net);
+  v.hello({ name: 'Vino' });
+  const token = v.last(MSG.WELCOME).token;
+  v.conn.close();
+  const v2 = client(env.net);
+  v2.hello({ name: 'Siapa', token });
+  assert.equal(v2.last(MSG.WELCOME).spectator, true);
+  assert.equal(env.host.spectators.length, 1, 'same record, no duplicate');
+  const snap = JSON.parse(JSON.stringify(env.host.snapshot()));
+  assert.equal(snap.spectators.length, 1);
+  assert.ok(!JSON.stringify(snap).includes(token), 'only the token hash is stored');
+  for (let i = 0; i < 19; i++) client(env.net).hello({ name: 'V' + i });
+  const extra = client(env.net);
+  extra.hello({ name: 'Telat' });
+  assert.equal(extra.last(MSG.REJECT).reason, 'penuh');
+});
+
+test('R47: Main Lagi turns spectators into players while seats are free; the rest keep watching', () => {
+  const env = setup({ settings: { seats: 3 }, names: ['Ani'] });
+  env.host.start();
+  const a = client(env.net); a.hello({ name: 'Ani' });   // nama sama dengan pemain: dibedakan saat dapat kursi
+  const b = client(env.net); b.hello({ name: 'Budi' });
+  env.host._state.over = true;
+  env.host._state.pending = null;
+  env.host._state.result = { reason: 'finish', ranking: [{ p: 0, total: 1 }, { p: 1, total: 0 }], winner: 0, finisher: 0, finishers: [0] };
+  assert.equal(env.host.backToLobby(), true);
+  assert.equal(env.host.seats.length, 3);
+  assert.equal(a.last(MSG.WELCOME).seat, 2);
+  assert.ok(!a.last(MSG.WELCOME).spectator);
+  assert.equal(env.host.seats[2].name, 'Ani 2');
+  assert.equal(b.last(MSG.WELCOME).spectator, true, 'no free seat: still a spectator');
+  assert.equal(b.last(MSG.LOBBY).spectators, 1);
+  // kursi baru bisa bermain di game berikutnya dan kembali lewat token yang sama
+  a.conn.send({ type: MSG.READY, ready: true });
+  assert.equal(env.host.seats[2].ready, true);
 });

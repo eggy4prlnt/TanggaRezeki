@@ -37,6 +37,8 @@ export const HOST = {
                         // batch panjang dapat batas lebih lama, lihat animCapMs — Ruling R43)
   ackCapMaxMs: 30000,
   ownerGraceMs: 30000,  // pemilik putus selama ini → kepemilikan pindah
+  maxSpectators: 20,    // Ruling R47: penonton tersambung paling banyak sekian per room
+  keepSpectators: 50,   // catatan penonton (termasuk yang putus, untuk kembali lewat token) paling banyak sekian
 };
 
 export const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
@@ -68,6 +70,10 @@ export class HostSession {
     this.finished = false;
     this.disposed = false;
 
+    // Ruling R47: penonton (gabung saat game sudah mulai). Tidak punya kursi, tidak pernah ditunggu (SEEN/ACK), tidak
+    // dihitung sebagai pemain. { id, name, avatar, token, tokenHash, conn, lastSeen }
+    this.spectators = [];
+    this.specCounter = 0;
     if (snapshot) this._load(snapshot);
     else {
       this.code = code ?? newRoomCode(rand);
@@ -98,6 +104,7 @@ export class HostSession {
   get hasPassword() { return !!this.passHash; }
   // Jumlah koneksi manusia yang sedang duduk (server: room tanpa siapa pun boleh kedaluwarsa).
   get humansOnline() { return this.seats.filter(s => !s.bot && s.conn).length; }
+  get spectatorsOnline() { return this.spectators.filter(v => v.conn).length; }
 
   on(event, cb) {
     (this.listeners[event] ||= []).push(cb);
@@ -181,11 +188,25 @@ export class HostSession {
     const keep = this.seats.filter(s => s.bot || (s.conn && !s.kicked && !s.left));
     for (const s of this.seats) if (!keep.includes(s)) this._expel(s, 'dikeluarkan');
     this.seats = keep;
+    // Ruling R47: penonton yang masih tersambung jadi pemain biasa bila ada kursi kosong (urut datang), sisanya tetap
+    // menonton. Token tetap sama, jadi refresh tetap kembali ke tempatnya.
+    for (const v of [...this.spectators]) {
+      if (!v.conn) { this.spectators.splice(this.spectators.indexOf(v), 1); continue; }
+      if (this.seats.length >= this.settings.seats) continue;
+      let name = v.name, n = 2;
+      while (this._nameTaken(name)) name = `${v.name.slice(0, 13)} ${n++}`;
+      const seat = this._newSeat({ name, avatar: v.avatar });
+      Object.assign(seat, { token: v.token, tokenHash: v.tokenHash, conn: v.conn });
+      v.conn.seat = seat; v.conn.spec = null;
+      this.seats.push(seat);
+      this.spectators.splice(this.spectators.indexOf(v), 1);
+    }
     this.hostSeat = this.seats.indexOf(owner);
     if (this.hostSeat < 0) this._passOwner(false);
     for (const s of this.seats) { s.ready = s.bot || this.seats.indexOf(s) === this.hostSeat; s.away = false; }
     if (this.settings.seats < this.seats.length) this.settings.seats = this.seats.length;
     for (const s of this.seats) this._welcome(s);
+    for (const v of this.spectators) this._welcomeSpec(v);
     this._lobbyChanged();
     return true;
   }
@@ -216,6 +237,8 @@ export class HostSession {
       state: this._state ? structuredClone(this._state) : null,
       seats: this.seats.map(s => ({ id: s.id, name: s.name, avatar: s.avatar, color: s.color, bot: s.bot,
         joinOrder: s.joinOrder, ready: s.ready, kicked: s.kicked, left: s.left, tokenHash: s.tokenHash })),
+      specCounter: this.specCounter,
+      spectators: this.spectators.map(v => ({ id: v.id, name: v.name, avatar: v.avatar, tokenHash: v.tokenHash })),
     };
   }
 
@@ -230,6 +253,8 @@ export class HostSession {
     this._state = snap.state;
     this.seats = snap.seats.map(s => ({ ...s, kicked: !!s.kicked, left: !!s.left, token: null,
       tokenHash: s.tokenHash ?? null, conn: null, lastSeen: now, away: !s.bot }));
+    this.specCounter = snap.specCounter ?? 0;
+    this.spectators = (snap.spectators ?? []).map(v => ({ ...v, token: null, conn: null, lastSeen: now }));
   }
 
   // `color` (opsional): warna pilihan pemain; dipakai bila termasuk COLORS dan belum dipakai kursi lain.
@@ -263,7 +288,7 @@ export class HostSession {
 
   _onConnection(conn) {
     if (this.disposed) { conn.close(); return; }
-    const c = { conn, seat: null, lastSeen: this.clock.now(), dead: false, acks: false, ackSeq: -1 };
+    const c = { conn, seat: null, spec: null, lastSeen: this.clock.now(), dead: false, acks: false, ackSeq: -1 };
     this.conns.add(c);
     conn.onMessage(m => this._onMessage(c, m));
     conn.onClose(() => this._onClose(c));
@@ -272,6 +297,7 @@ export class HostSession {
   _onMessage(c, m) {
     if (this.disposed || c.dead || !m || typeof m !== 'object') return;
     c.lastSeen = this.clock.now();
+    if (c.spec) return this._specMessage(c, m);
     if (!c.seat) { if (m.type === MSG.HELLO) this._hello(c, m); return; }
     const i = this.seats.indexOf(c.seat);
     if (i < 0 || c.seat.conn !== c) return;
@@ -320,10 +346,21 @@ export class HostSession {
       const h = sha256hex(m.token);
       const seat = this.seats.find(s => !s.bot && s.tokenHash && s.tokenHash === h);
       if (seat) { seat.token = m.token; seat.left = false; return this._attach(c, seat); }
+      const spec = this.spectators.find(v => v.tokenHash === h);
+      if (spec) { spec.token = m.token; return this._attachSpec(c, spec); }
     }
-    if (this._state) return reject(REJECT.STARTED);
     if (this.passHash && hashPass(typeof m.password === 'string' ? m.password.trim().slice(0, 20) : '') !== this.passHash) {
       return reject(REJECT.BAD_PASSWORD);
+    }
+    // Ruling R47: game sudah mulai (atau selesai, sebelum Main Lagi) → masuk sebagai penonton.
+    if (this._state) {
+      if (this.spectatorsOnline >= HOST.maxSpectators) return reject(REJECT.FULL);
+      const token = newToken(this.rand);
+      const spec = { id: 'v' + this.specCounter++, name: cleanName(m.name) || 'Penonton',
+        avatar: String(m.avatar ?? '🙂').slice(0, 8), token, tokenHash: sha256hex(token), conn: null, lastSeen: this.clock.now() };
+      this.spectators.push(spec);
+      this._pruneSpectators();
+      return this._attachSpec(c, spec);
     }
     if (this.seats.length >= this.settings.seats) return reject(REJECT.FULL);
     const name = cleanName(m.name) || `Pemain ${this.seats.length + 1}`;
@@ -357,6 +394,60 @@ export class HostSession {
     this._commit([]);
   }
 
+  // ---------- Internal: penonton (Ruling R47) ----------
+
+  _attachSpec(c, spec) {
+    if (spec.conn && spec.conn !== c) { const old = spec.conn; old.dead = true; old.conn.close(); }
+    spec.conn = c;
+    spec.lastSeen = this.clock.now();
+    c.spec = spec;
+    this._welcomeSpec(spec);
+    if (!this._state) return this._lobbyChanged();
+    const s = this._state, now = this.clock.now();
+    c.conn.send({ type: MSG.STATE, seq: this.seq, hostSeat: this.hostSeat,
+      timerMs: this.tDeadline != null && !s.over ? Math.max(0, this.tDeadline - now) : null, online: this._online(),
+      spectators: this.spectatorsOnline, state: viewFor(s, null), events: [] });
+    this._save();
+  }
+
+  _welcomeSpec(spec) {
+    spec.conn?.conn.send({ type: MSG.WELCOME, seat: null, spectator: true, token: spec.token, code: this.code });
+  }
+
+  // Penonton hanya boleh mengobrol, bereaksi, dan keluar. INTENT/READY/OWNER/SEEN diabaikan (tidak pernah ditunggu).
+  _specMessage(c, m) {
+    const v = c.spec;
+    if (v.conn !== c) return;
+    v.lastSeen = c.lastSeen;
+    switch (m.type) {
+      case MSG.CHAT: {
+        const text = String(m.text ?? '').trim().slice(0, 200);
+        if (text) this._relay({ type: MSG.CHAT, seat: null, name: `👀 ${v.name}`, text }, 'chat');
+        return;
+      }
+      case MSG.REACT: {
+        const emoji = String(m.emoji ?? '').slice(0, 16);
+        if (emoji) this._relay({ type: MSG.REACT, seat: null, name: `👀 ${v.name}`, emoji }, 'react');
+        return;
+      }
+      case MSG.LEAVE:
+        this.spectators.splice(this.spectators.indexOf(v), 1);
+        v.conn = null; c.dead = true; c.conn.close();
+        if (!this._state) this._lobbyChanged(); else this._save();
+        return;
+      default: return;
+    }
+  }
+
+  // Catatan penonton yang putus dibuang paling lama dulu bila lewat batas.
+  _pruneSpectators() {
+    while (this.spectators.length > HOST.keepSpectators) {
+      const i = this.spectators.findIndex(v => !v.conn);
+      if (i < 0) break;
+      this.spectators.splice(i, 1);
+    }
+  }
+
   _welcome(seat) {
     if (seat.conn) seat.conn.conn.send({ type: MSG.WELCOME, seat: this.seats.indexOf(seat), token: seat.token, code: this.code });
   }
@@ -372,6 +463,13 @@ export class HostSession {
 
   _onClose(c) {
     this.conns.delete(c);
+    if (c.spec) {
+      const v = c.spec;
+      if (this.disposed || c.dead || v.conn !== c) return;
+      v.conn = null; v.lastSeen = this.clock.now();
+      if (!this._state) this._lobbyChanged();
+      return;
+    }
     const seat = c.seat;
     if (this.disposed || c.dead || !seat || seat.conn !== c) return;
     seat.conn = null;
@@ -605,11 +703,15 @@ export class HostSession {
 
   _broadcastState(events, plan, no) {
     const s = this._state, base = { type: MSG.STATE, seq: this.seq, hostSeat: this.hostSeat,
-      timerMs: plan && !plan.bot ? plan.ms : null, online: this._online() };
+      timerMs: plan && !plan.bot ? plan.ms : null, online: this._online(), spectators: this.spectatorsOnline };
     for (let i = 0; i < this.seats.length; i++) {
       if (no !== this.commitNo) return;
       const seat = this.seats[i];
       if (seat.conn) seat.conn.conn.send({ ...base, state: viewFor(s, i), events: eventsFor(events, i) });
+    }
+    if (this.spectators.some(v => v.conn)) {
+      const msg = { ...base, state: viewFor(s, null), events: eventsFor(events, null) };
+      for (const v of this.spectators) if (no === this.commitNo) v.conn?.conn.send(msg);
     }
     if (no !== this.commitNo) return;
     this._emit('state', { ...base, events });
@@ -621,12 +723,14 @@ export class HostSession {
       seats: this.seats.map((s, i) => ({ id: s.id, name: s.name, avatar: s.avatar, color: s.color, bot: s.bot,
         host: i === this.hostSeat, ready: s.ready, online: s.bot || !!s.conn })),
       settings: { ...this.settings, password: '' }, hasPassword: !!this.passHash, notes: [...this.notes],
+      spectators: this.spectatorsOnline,
     };
   }
 
   _lobbyChanged() {
     const msg = this._lobbyMsg();
     for (const seat of this.seats) seat.conn?.conn.send(msg);
+    for (const v of this.spectators) v.conn?.conn.send(msg);
     this._emit('lobby', msg);
     this._save();
   }
@@ -643,6 +747,7 @@ export class HostSession {
 
   _relay(msg, event) {
     for (const seat of this.seats) seat.conn?.conn.send(msg);
+    for (const v of this.spectators) v.conn?.conn.send(msg);
     this._emit(event, msg);
   }
 

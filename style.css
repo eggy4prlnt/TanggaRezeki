@@ -129,6 +129,11 @@ button.stick:disabled{opacity:.5;cursor:default}
 .rank{display:flex;flex-direction:column;gap:4px;font-weight:900}
 .rank div{display:flex;gap:8px;align-items:center}
 
+/* ===== Penonton (Ruling R47) ===== */
+.pill.spec{background:#fff7e0;font-size:16px;display:flex;align-items:center}
+.pill.spec b{color:#b5179e;margin-right:6px}
+#hud.spectating .hand,#hud.spectating .handHint,#hud.spectating .roll,#hud.spectating .wallet{display:none}
+
 /* ===== Kartu besar Jurus / Nasib (Ruling R44): tetap terbuka sampai OKE / Esc / ketuk di luar ===== */
 #cardDlg{position:fixed;inset:0;display:grid;place-items:center;background:rgba(29,35,64,.38);z-index:26;padding:12px}
 .cdbox{display:flex;flex-direction:column;align-items:center;gap:12px;max-height:100%;animation:cdin .35s cubic-bezier(.2,1.5,.4,1)}
@@ -502,6 +507,8 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
   .wallet .wreqs{margin-top:3px}
   .wallet .wreq{font-size:11px}
   #toasts{top:150px;width:calc(100vw - 16px)}
+  .pill.spec{font-size:12px;padding:4px 8px;white-space:nowrap}
+  .pill.spec .long{display:none}
   .cdcard{width:min(270px,82vw)}
   .cdcard .art{height:150px;font-size:96px}
   .cdcard .tt{font-size:22px}

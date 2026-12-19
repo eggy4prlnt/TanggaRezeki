@@ -86,7 +86,7 @@ function render() {
   $('#lbLink').value = link;
   $('#lbWait').classList.toggle('hidden', !waiting);
   $('#lbRo').classList.toggle('hidden', isHost);
-  $('#lbCount').textContent = `(${seats.length}/${s.seats})`;
+  $('#lbCount').textContent = `(${seats.length}/${s.seats})${lobby.spectators ? ` · 👀 ${lobby.spectators} penonton` : ''}`;
 
   // kursi
   const rows = seats.map((p, i) => {
@@ -148,9 +148,11 @@ function render() {
     $('#lbHint').textContent = seats.length < 2 ? 'Butuh minimal 2 peserta. Ajak teman lewat link, atau tambah bot.'
       : notReady ? `${notReady} pemain belum siap. Kamu tetap bisa mulai.` : 'Semua siap. Gas!';
   } else {
-    go.textContent = me?.ready ? '✅ SIAP! (batal)' : '✋ SIAP';
+    go.textContent = me?.ready ? '✅ SIAP! (batal)' : !me && cur.spectator ? '👀 MENONTON' : '✋ SIAP';
     go.disabled = !!waiting || !me;
-    $('#lbHint').textContent = waiting ? 'Host masih di layar hasil.' : 'Tunggu host menekan Mulai.';
+    $('#lbHint').textContent = waiting ? 'Host masih di layar hasil.'
+      : !me && cur.spectator ? 'Kursi penuh, kamu menonton game berikutnya. Kamu dapat kursi di Main Lagi kalau ada yang kosong.'
+      : 'Tunggu host menekan Mulai.';
   }
   go.classList.toggle('yellow', isHost || !me?.ready);
 }

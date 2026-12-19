@@ -3,9 +3,11 @@
 // Klien → server/host: CREATE{version,name,avatar,color?} (hanya ke server: buat room baru lalu duduk sebagai pemilik),
 //               HELLO{version,code,name,avatar,color?,token?,password?}, INTENT{action}, READY{ready}, CHAT{text},
 //               REACT{emoji}, SEEN{seq} (animasi STATE seq selesai), OWNER{op,...} (pemilik room saja), LEAVE, PONG.
-// Host → klien: WELCOME{seat,token,code} (dikirim ulang bila nomor kursi bergeser di lobby), REJECT{reason},
-//               LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostSeat,timerMs,online},
-//               CHAT{seat,text}, REACT{seat,emoji}, NOTICE{text} (perintah pemilik gagal), PING, END{reason}.
+// Host → klien: WELCOME{seat,token,code,spectator?} (dikirim ulang bila nomor kursi bergeser di lobby; penonton:
+//               seat null + spectator true, Ruling R47), REJECT{reason},
+//               LOBBY{seats,settings,hasPassword,notes,spectators}, STATE{seq,state,events,hostSeat,timerMs,online,spectators},
+//               CHAT{seat,text} / {seat:null,name,text} (penonton), REACT{seat,emoji} / {seat:null,name,emoji},
+//               NOTICE{text} (perintah pemilik gagal), PING, END{reason}.
 // hostSeat / seats[i].host = kursi pemilik room (ditampilkan "👑 Host").
 export const MSG = Object.freeze({
   CREATE: 'CREATE', HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',

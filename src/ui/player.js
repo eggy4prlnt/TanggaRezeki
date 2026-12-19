@@ -400,6 +400,15 @@ export function react(i, emoji) {
   $('#labels').appendChild(el); setTimeout(() => el.remove(), 1700);
 }
 
+// Reaksi penonton (Ruling R47): tanpa bidak → melayang di tengah atas layar.
+export function reactFree(emoji) {
+  if (document.hidden) return;
+  const el = document.createElement('div');
+  el.className = 'react'; el.textContent = emoji;
+  el.style.left = `${Math.round(innerWidth / 2 + (rand(200) - 100))}px`; el.style.top = '150px';
+  $('#labels').appendChild(el); setTimeout(() => el.remove(), 1700);
+}
+
 // Balon obrolan di atas bidak (bot dan chat pemain). force: tetap tampil walau obrolan bot dimatikan.
 export function say(i, text, force = false) {
   if ((!PREFS.cfg.chat && !force) || !disp?.players[i] || document.hidden) return;

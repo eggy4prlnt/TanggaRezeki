@@ -26,6 +26,7 @@ export class GameSession {
   }
 
   get mySeat() { return this.client?.seat ?? null; }
+  get spectator() { return !!this.client?.spectator; }
   get code() { return this.client?.code ?? null; }
   get isOwner() { return !!this.client?.isOwner; }
   get status() { return this.client?.status ?? null; }

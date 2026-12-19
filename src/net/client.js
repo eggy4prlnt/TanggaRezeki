@@ -109,6 +109,7 @@ export class ClientSession {
     this.profile = profile;
     this.token = null;
     this.seat = null;
+    this.spectator = false;
     this.lastSeq = -1;
     this.state = null;
     this.lobby = null;
@@ -247,6 +248,7 @@ export class ClientSession {
       case MSG.WELCOME:
         if (typeof m.code === 'string') this.code = m.code;
         this.seat = m.seat;
+        this.spectator = !!m.spectator;   // Ruling R47: penonton (seat null)
         if (m.token) this.token = m.token;
         this._save();
         if (conn === this.pending) this._connected(conn);

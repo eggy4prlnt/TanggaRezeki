@@ -215,11 +215,19 @@ function wire(s) {
   s.on('lobby', m => { if (sess === s) onLobby(m); });
   s.on('chat', m => {
     if (sess !== s) return;
+    if (m.seat == null) {   // penonton (Ruling R47): tanpa bidak → Riwayat + banner kecil
+      if (screen === 'lobby' || screen === 'end') LOBBY.addChat(m.name ?? '👀', '#8a8fa8', m.text);
+      if (screen === 'game') { addLog(`💬 ${m.name}: ${m.text}`); PLAYER.toast(`💬 ${m.name}`, m.text); }
+      return;
+    }
     const p = playersNow()[m.seat];
     if (screen === 'lobby' || screen === 'end') LOBBY.addChat(p?.name ?? `Kursi ${m.seat + 1}`, p?.color ?? '#999', m.text);
     if (screen === 'game') { PLAYER.say(m.seat, m.text, true); addLog(`💬 ${nameOf(m.seat)}: ${m.text}`); }
   });
-  s.on('react', m => { if (sess === s && screen === 'game') PLAYER.react(m.seat, m.emoji); });
+  s.on('react', m => {
+    if (sess !== s || screen !== 'game') return;
+    if (m.seat == null) PLAYER.reactFree(m.emoji); else PLAYER.react(m.seat, m.emoji);
+  });
   s.on('status', st => { if (sess === s) onStatus(st); });
   s.on('reject', m => {
     if (sess !== s) return;
@@ -289,7 +297,7 @@ function showLobbyScreen() {
     hideOverlay('join'); hideOverlay('resume'); hideOverlay('create');
   }
   const code = sess.code;
-  LOBBY.showLobby({ lobby: lastLobby, isHost: host, mySeat: sess.mySeat, code, link: roomLink(code),
+  LOBBY.showLobby({ lobby: lastLobby, isHost: host, mySeat: sess.mySeat, spectator: sess.spectator, code, link: roomLink(code),
     password: host ? myPass : '', waiting: !host && waitLobby && !lobbyAfterOver });
 }
 
@@ -366,13 +374,27 @@ function setupBoard(state) {
   HUD.gateReset();
 }
 
+// Ruling R47: penonton melihat badge "Kamu menonton"; semua melihat jumlah penonton.
+function renderSpectators(n) {
+  const el = $('#specPill'), watching = !!sess?.spectator;
+  $('#hud').classList.toggle('spectating', watching);
+  el.classList.toggle('hidden', !watching && !n);
+  el.innerHTML = watching ? `<b>👀 Kamu menonton</b><span>${n > 1 ? `· ${n}<span class="long"> penonton</span>` : ''}</span>`
+    : `👀 ${n}<span class="long">&nbsp;penonton</span>`;
+}
+
 function onState(m) {
   me = sess.mySeat;
   if (screen !== 'game' && screen !== 'end' || (view?.over && !m.state.over) || !view) {
     hostSeatSeen = m.hostSeat ?? null;
     enterGame(m.state);
     HUD.renderHud(view, me, { online: m.online });
+    if (sess.spectator) {
+      PLAYER.toast('👀 Kamu menonton', 'Game sudah jalan. Kamu bisa ikut main di ronde berikutnya (Main Lagi).', 'good', true);
+      addLog('👀 Kamu bergabung sebagai penonton.');
+    }
   }
+  renderSpectators(m.spectators ?? 0);
   // "<nama> sekarang jadi host" setelah pemilik room keluar / lama putus.
   if (m.hostSeat != null && m.hostSeat >= 0 && hostSeatSeen != null && m.hostSeat !== hostSeatSeen) {
     const nm = m.hostSeat === me ? 'Kamu' : m.state.players[m.hostSeat]?.name;
