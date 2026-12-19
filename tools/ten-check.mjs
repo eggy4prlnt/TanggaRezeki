@@ -5,7 +5,7 @@
 // aktif; dialog (tangkis) dijawab tombol pertama setelah 1,5 detik. Pengeklik tidak memakai kartu Jurus (bot memakai).
 // Prefs pemain: kecepatan animasi Normal (bawaan), musik/sfx mati, grafis Rendah. Durasi dihitung dari klik MULAI
 // sampai #end tampil di layar host; giliran dihitung dari event 'turn' di host.
-// Pakai: node tools/ten-check.mjs [--url=http://localhost:5180/] [--out=tools/out/ten] [--think=2000-5000]
+// Pakai: node tools/ten-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/ten] [--think=2000-5000]
 //        [--speed=normal|fast] [--timeout=min]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/', OUT = resolve(opt.out || 'tools/out/ten');
+const BASE = opt.url || 'http://localhost:5180/main.html', OUT = resolve(opt.out || 'tools/out/ten');
 const [TH0, TH1] = (opt.think || '2000-5000').split('-').map(Number);
 const SPEED = opt.speed || 'normal', TIMEOUT_MIN = +(opt.timeout || 75);
 const W = 1600, H = 900;

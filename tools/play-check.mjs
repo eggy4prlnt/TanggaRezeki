@@ -1,4 +1,4 @@
-// play-check.mjs — uji manual otomatis (Task 12 Step 4): buka index.html di Edge/Chrome headless lewat CDP, mulai game
+// play-check.mjs — uji manual otomatis (Task 12 Step 4): buka main.html di Edge/Chrome headless lewat CDP, mulai game
 // dari menu, lalu kursi 0 "diklik" seperti manusia: LEMPAR DADU, kadang kartu Jurus + sasaran, dan tombol pertama tiap
 // modal keputusan (beli/sogok/tangkis). Jenis modal yang tampil dicatat; screenshot momen penting ke folder keluaran.
 // Pakai: node tools/play-check.mjs [--preset=normal] [--bots=3] [--out=tools/out/play] [--timeout=1500000]
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
 const PRESET = opt.preset || 'normal', BOTS = +(opt.bots || 3), OUT = opt.out || 'tools/out/play', LIMIT = +(opt.timeout || 1500000);
-const URL = opt.url || 'http://localhost:5180/';
+const URL = opt.url || 'http://localhost:5180/main.html';
 const W = 1600, H = 900;
 mkdirSync(OUT, { recursive: true });
 

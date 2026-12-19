@@ -3,14 +3,14 @@
 //  2. Game Kilat (dev auto): hanya tab dasar.
 //  3. Game Seumur Hidup (dev auto): tab Rezeki/Properti/Pensiun & Generasi/Skor; screenshot tiap tab;
 //     sorot mouse sungguhan (pointermove di kanvas) sampai menemukan petak properti dan petak KPR → screenshot tooltip.
-// Pakai: node tools/guide-check.mjs [--url=http://localhost:5180/] [--out=tools/out/guide]
+// Pakai: node tools/guide-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/guide]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/', OUT = resolve(opt.out || 'tools/out/guide');
+const BASE = opt.url || 'http://localhost:5180/main.html', OUT = resolve(opt.out || 'tools/out/guide');
 mkdirSync(OUT, { recursive: true });
 const exe = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe',

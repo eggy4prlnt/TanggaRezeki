@@ -15,14 +15,14 @@
 //     PNG disimpan ke tools/out/online/share.png.
 //  7. Main Lagi → semua kembali ke lobby yang sama dengan pengaturan sama.
 //  8. Host menutup tab di lobby → klien mendapat "Host tidak bisa dihubungi. Game berakhir." setelah ±60 s.
-// Pakai: node tools/online-check.mjs [--url=http://localhost:5180/] [--out=tools/out/online] [--skip-ended]
+// Pakai: node tools/online-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/online] [--skip-ended]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/';
+const BASE = opt.url || 'http://localhost:5180/main.html';
 const OUT = resolve(opt.out || 'tools/out/online');
 const W = 1600, H = 900, FPS = +(opt.fps || 1);
 mkdirSync(OUT, { recursive: true });
@@ -385,7 +385,7 @@ async function main() {
     return { copied, toast: document.querySelector('#toasts')?.textContent }; })()`);
   let file2 = null;
   for (let i = 0; i < 120 && !file2; i++) { await sleep(250); file2 = newDL(before7); }
-  check('📤 Bagikan fallback: download + link copied + toast', !!file2 && fb.copied[0] === BASE && /Gambar tersimpan, link disalin/.test(fb.toast || ''),
+  check('📤 Bagikan fallback: download + link copied + toast', !!file2 && fb.copied[0] === new URL('./', BASE).href && /Gambar tersimpan, link disalin/.test(fb.toast || ''),
     `${file2} copied=${JSON.stringify(fb.copied)} toast="${fb.toast}"`);
   await NEW.shot('14-share-toast.png');
   // PNG langsung dari renderShareCard → tools/out/online/share.png
@@ -404,7 +404,7 @@ async function main() {
     const players = C.map((c, i) => ({ name: i === 3 ? 'Namanya Panjang Sekali Banget Pokoknya' : 'Pemain ' + (i + 1), avatar: A[i], color: c }));
     const blob = await renderShareCard({ ranking: players.map((_, p) => ({ p, total: 900 - p * 61 })), players, settings: PRESETS.seumur,
       awards: [0, 3, 5, 9].map((p, k) => ({ p, title: ['Korban Pinjol Sejati', 'Raja Orang Dalam', 'Dukun Kampung', 'Juragan Kos'][k], why: 'contoh alasan ' + k })),
-      date: new Date(), link: location.origin + location.pathname });
+      date: new Date(), link: new URL('./', location.href).href });
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s); })()`);
   writeFileSync(join(OUT, 'share-10.png'), Buffer.from(b64b, 'base64'));

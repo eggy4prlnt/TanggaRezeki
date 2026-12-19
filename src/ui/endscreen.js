@@ -15,7 +15,7 @@ export function shareData(state, date = new Date()) {
   return {
     ranking, awards: awardsOf(state), date, settings: state.settings,
     players: state.players.map(p => ({ name: p.name, avatar: p.avatar, color: p.color })),
-    link: location.origin + location.pathname,
+    link: new URL('./', location.href).href,   // halaman depan (landing), bukan main.html
   };
 }
 
