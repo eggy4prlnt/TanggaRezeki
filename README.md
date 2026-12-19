@@ -29,7 +29,7 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
   yang ditonton langsung semua pemain.
 - **20 kartu Nasib** dengan kejadian khas Indonesia; sebagian hanya muncul di fase hidup tertentu.
 - **Mekanik panjang** yang bisa dinyalakan per room: Rezeki (koin), Properti, Syarat pensiun, sampai 3 Generasi.
-- **3 preset** (🏃 Kilat, 🎲 Normal, 🏠 Seumur Hidup; durasi lihat [Preset](#preset)) atau atur sendiri.
+- **2 preset** (🎲 Normal, 🏠 Seumur Hidup; durasi lihat [Preset](#preset)) atau atur sendiri (misalnya papan 100 tanpa koin).
 - **Juara 1, 2, 3**: yang pensiun duluan tidak mengakhiri game; game jalan terus sampai tiga pemain pensiun.
 - **Kartu besar** untuk Jurus yang dimainkan dan kartu Nasib: tetap terbuka sampai ditutup, dan giliran baru pindah
   setelah pemainnya menekan OKE.
@@ -174,13 +174,13 @@ Pensiun di generasi terakhir = finis (juara menurut urutan finis, lihat di atas)
 
 | Preset | Papan | Rezeki | Syarat pensiun | Generasi | Properti | Kasino | Waktu giliran | Label di menu | Simulasi 4 · 10 pemain |
 |---|---|---|---|---|---|---|---|---|---|
-| 🏃 Kilat | 100 | mati | Mati | 1 | mati | (butuh Rezeki) | 15 dtk | ±15–40 menit | 17 · 38 menit |
-| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | nyala | 30 dtk | ±35–75 menit | 34 · 72 menit |
-| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | nyala | 30 dtk | ±1–2 jam | 59 · 122 menit |
+| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | nyala | 30 dtk | ±35–75 menit | 35 · 73 menit |
+| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | nyala | 30 dtk | ±1–2 jam | 59 · 124 menit |
 
-Ketiganya memakai intensitas Jurus Normal dan tanpa batas waktu. Durasi dihitung 8 detik per giliran; lihat
+Keduanya memakai intensitas Jurus Normal dan tanpa batas waktu. Durasi dihitung 8 detik per giliran; lihat
 [Keseimbangan](#keseimbangan). Game jalan terus sampai 3 pemain finis, jadi makin banyak pemain makin lama; label di
-menu dan lobby memakai rentang 4–10 pemain. **Batas waktu game** (30/60/90 menit) bisa dipakai untuk memotongnya.
+menu dan lobby memakai rentang 4–10 pemain. Preset 🏃 Kilat sudah dihapus (R51); game cepat tetap bisa lewat
+pengaturan sendiri (papan 100, Rezeki Mati, giliran 15 detik). **Batas waktu game** (30/60/90 menit) bisa dipakai untuk memotongnya.
 
 ## Pengaturan room
 
@@ -383,12 +383,12 @@ jalan di port tertentu:
 | Perintah | Butuh | Isi |
 |---|---|---|
 | `node tools/online-check.mjs` | — (menjalankan server sendiri di 5203) | Beberapa browser terisolasi: buat room, gabung lewat link dan kode, penolakan, refresh, server dimatikan dan dinyalakan lagi, pindah pemilik, layar akhir, gambar share, Main Lagi, mode bot |
-| `node tools/ten-check.mjs` | `PORT=5203 npm start` | 10 kursi: 5 browser + 5 bot, Kilat sampai layar akhir, mengukur durasi nyata |
-| `node tools/smoke.mjs "http://localhost:5180/main.html?dev=1&auto=1&preset=kilat" tools/out/kilat.png --until=#end` | `PORT=5180 npm start` | Satu game otomatis (1 autopilot + 9 bot) sampai layar akhir; gagal bila ada error halaman |
+| `node tools/ten-check.mjs` | `PORT=5203 npm start` | 10 kursi: 5 browser + 5 bot, pengaturan dasar room baru (papan 100, tanpa koin) sampai layar akhir, mengukur durasi nyata |
+| `node tools/smoke.mjs "http://localhost:5180/main.html?dev=1&auto=1&basic=1" tools/out/dasar.png --until=#end` | `PORT=5180 npm start` | Satu game otomatis (1 autopilot + 9 bot) sampai layar akhir; gagal bila ada error halaman |
 | `node tools/guide-check.mjs` | `PORT=5180 npm start` | Panduan Simbol dan keterangan sorot petak |
 | `node tools/play-check.mjs` | `PORT=5180 npm start` | Satu kursi diklik seperti manusia (dadu, kartu, dialog) |
 | `node tools/perf-check.mjs` | — | Beban render tiap level grafis |
-| `node sim/simulate.mjs --preset kilat --players 10 --games 2000` | — | Simulasi semua-bot (lihat di bawah) |
+| `node sim/simulate.mjs --preset normal --players 10 --games 2000` | — | Simulasi semua-bot (lihat di bawah) |
 
 Hasil dan screenshot alat-alat ini masuk ke `tools/out/` (tidak ikut git).
 
@@ -397,40 +397,35 @@ Hasil dan screenshot alat-alat ini masuk ke `tools/out/` (tidak ikut git).
 Simulasi semua kursi bot (`src/core/bot.js`), dihitung 8 detik per giliran:
 
 ```sh
-node sim/simulate.mjs --preset kilat|normal|seumur --players 10 --games 2000
+node sim/simulate.mjs --preset normal|seumur --players 10 --games 2000
 ```
 
-Hasil (1000 game per baris, seed 1) dengan akhir game "sampai 3 pemain finis" (R45), kartu Audit dan petak Kasino
-(R48/R49):
+Hasil (1000 game per baris, seed 1) dengan akhir game "sampai 3 pemain finis" (R45), kartu Audit, dan Kasino lewat
+tombol JUDI sebelum melempar dadu (R50, untung maks +200 per putaran R52):
 
 | Preset | Pemain | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 | Audit · putaran rolet per game |
 |---|---|---|---|---|---|
-| Kilat (papan 100) | 10 | 281,7 · 274 · 365 | 30,6 | 37,6 · 48,7 | 6,6 · — |
-| | 6 | 178,0 · 172 · 233 | 33,6 | 23,7 · 31,1 | 4,1 · — |
-| | 4 | 128,5 · 123 · 174 | 39,4 | 17,1 · 23,2 | 2,9 · — |
-| | 2 | 51,8 · 49 · 77 | 26,8 | 6,9 · 10,3 | 1,2 · — |
-| Normal (papan 150) | 10 | 543,2 · 513 · 767 | 59,0 | 72,4 · 102,3 | 12,5 · 2,8 |
-| | 6 | 345,1 · 328 · 504 | 66,1 | 46,0 · 67,2 | 7,8 · 1,7 |
-| | 4 | 253,5 · 238 · 381 | 80,9 | 33,8 · 50,8 | 5,6 · 1,1 |
-| | 2 | 93,4 · 81 · 155 | 48,2 | 12,4 · 20,7 | 2,2 · 0,5 |
-| Seumur Hidup (papan 200, 2 generasi) | 10 | 911,6 · 895 · 1084 | 96,6 | 121,5 · 144,5 | 14,2 · 1,3 |
-| | 6 | 604,4 · 594 · 737 | 111,1 | 80,6 · 98,3 | 9,7 · 0,9 |
-| | 4 | 439,8 · 429 · 548 | 130,9 | 58,6 · 73,1 | 7,3 · 0,7 |
-| | 2 | 184,9 · 178 · 248 | 94,6 | 24,7 · 33,1 | 3,3 · 0,3 |
+| Normal (papan 150) | 10 | 550,3 · 528 · 761 | 59,8 | 73,4 · 101,5 | 12,6 · 18,0 |
+| | 4 | 259,7 · 243 · 387 | 82,8 | 34,6 · 51,6 | 5,8 · 7,4 |
+| Seumur Hidup (papan 200, 2 generasi) | 10 | 930,1 · 916 · 1105 | 98,6 | 124,0 · 147,3 | 14,6 · 12,0 |
+| | 4 | 444,4 · 437 · 546 | 132,7 | 59,3 · 72,8 | 7,3 · 6,0 |
 
-(2 pemain tetap selesai di finis pertama.) Dibanding sebelum Audit dan Kasino (10 pemain: 286,8 / 577,3 / 930,5
-giliran, 2000 game) jumlah giliran tidak naik (sedikit lebih rendah; penyebabnya tidak diurai). Waktu sungguhan per Audit (±10–13 detik) dan per putaran rolet (±15–25 detik) lebih panjang dari 8 detik, tapi
-dengan ±13 Audit dan ±3 putaran per game Normal 10 pemain tambahannya hanya ±3 menit. Label preset (±15–40, ±35–75
-menit, ±1–2 jam) diambil dari rentang 4–10 pemain di tabel ini.
+Dibanding petak Kasino (R48: Normal 10 pemain 543,2 giliran / 72,4 menit, 4 pemain 33,8 menit; Seumur 911,6 / 121,5,
+4 pemain 58,6) jumlah giliran hampir sama. Bot sekarang lebih sering berjudi (±18 putaran per game Normal 10 pemain,
+dulu ±3), dan waktu sungguhan per putaran (±15–25 detik, meja punya waktu sendiri minimal 20 detik) lebih panjang dari
+8 detik: tambahannya ±3–5 menit per game Normal 10 pemain. Label preset (±35–75 menit, ±1–2 jam) tetap, diambil dari
+rentang 4–10 pemain di tabel ini.
 
-**Kasino dan koin.** Peluang rolet Amerika merugikan penjudi (rata-rata −5,3% per taruhan), jadi koin tidak
-membengkak: 300 game Normal 10 pemain berakhir dengan rata-rata 31,6 koin per pemain dengan Kasino dan 31,4 tanpa
-Kasino (Seumur Hidup 93,5 vs 93,7). Yang bisa terjadi adalah satu tebakan angka yang kena: taruhan 25 di satu angka
-= +875 koin (taruhan 100 = +3500), dan koin ikut dihitung di skor pemain yang belum finis. Bot jarang main (hanya
-kalau punya ≥ 50 koin lebih, setengahnya, kebanyakan taruhan 25 di merah/hitam/genap/ganjil/1–18/19–36).
+**Kasino dan koin.** Peluang rolet Amerika merugikan penjudi (rata-rata −5,3% per taruhan, lebih buruk lagi untuk taruhan
+angka yang besar karena batas) dan untung bersih dibatasi
++200 koin per putaran, jadi koin tidak membengkak: 300 game Normal 10 pemain berakhir dengan rata-rata 30,0 koin per
+pemain dengan Kasino dan 30,4 tanpa Kasino (Seumur Hidup 90,9 vs 94,7); rata-rata hasil judi per pemain −5,8 koin
+(Normal) dan −3,4 (Seumur). Dalam 300 game Normal 10 pemain batas +200 terpakai 17 kali (taruhan angka atau street
+yang kena). Bot menekan JUDI di ±1 dari 10 giliran kalau punya ≥ 50 koin lebih, kebanyakan taruhan 25 di
+merah/hitam/genap/ganjil/1–18/19–36; kursi autopilot tidak pernah berjudi.
 
-Satu game Kilat sungguhan dengan 10 kursi (5 browser yang diklik otomatis + 5 bot, `tools/ten-check.mjs`) selesai
-dalam 18 menit 5 detik (184 giliran, rata-rata 5,9 detik per giliran) — diukur sebelum R43–R46 (langkah bidak
+Satu game sungguhan dengan pengaturan dasar (dulu preset Kilat) dan 10 kursi (5 browser yang diklik otomatis + 5 bot,
+`tools/ten-check.mjs`) selesai dalam 18 menit 5 detik (184 giliran, rata-rata 5,9 detik per giliran) — diukur sebelum R43–R46 (langkah bidak
 2× lebih pelan, giliran menunggu kartu ditutup), jadi giliran sungguhan sekarang sedikit lebih lama.
 
 Yang disetel supaya angka di atas tercapai:

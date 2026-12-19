@@ -1,6 +1,6 @@
 {
   "name": "tangga-rezeki",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Tangga Rezeki by Yuyun — ular tangga online 2–10 pemain. Server room + situs statis.",
   "type": "module",
