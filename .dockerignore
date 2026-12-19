@@ -1,0 +1,15 @@
+.git
+.gitignore
+.superpowers
+.claude
+node_modules
+data
+preview
+docs
+tools
+tests
+sim
+*.log
+*.md
+Dockerfile
+docker-compose.yml

@@ -1,0 +1,19 @@
+# docker compose up -d --build → http://localhost:8080 (taruh di belakang reverse proxy HTTPS untuk wss://).
+services:
+  tangga-rezeki:
+    build: .
+    image: tangga-rezeki:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DB_PATH: /data/tangga-rezeki.db
+      # TRUST_PROXY: "1"          # di belakang reverse proxy: alamat klien dari X-Forwarded-For
+      # MAX_CONNS_PER_IP: "40"    # batas koneksi per alamat (butuh TRUST_PROXY di belakang proxy)
+    volumes:
+      - tangga-data:/data
+    stop_grace_period: 10s
+
+volumes:
+  tangga-data:

@@ -22,10 +22,15 @@ Three.js dan PeerJS diambil dari CDN; pemain saling tersambung langsung (WebRTC)
 
 ## Menjalankan lokal
 
-Butuh Node.js hanya untuk server statis dan tes (tidak ada dependensi `npm install`).
+> Sejak Ruling R42 main online lewat server Node milik sendiri (bukan PeerJS lagi). Bagian README lain yang
+> menyebut PeerJS/TURN/GitHub Pages sudah usang dan akan ditulis ulang.
+
+Butuh Node.js ≥ 22.13 (disarankan 24). Server yang sama melayani situs statis, WebSocket `/ws`, dan menyimpan room
+di SQLite (`DB_PATH`, bawaan `data/tangga-rezeki.db`):
 
 ```
-npx http-server -p 5173 -c-1
+npm install
+PORT=5173 npm start          # atau: docker compose up -d --build  (port 8080, volume untuk DB)
 ```
 
 Buka <http://localhost:5173/> untuk halaman depan (landing); game-nya ada di <http://localhost:5173/main.html>.
