@@ -28,27 +28,27 @@ export function ranking(state) {
     .map(({ p, total }) => ({ p, total }));
 }
 
-// Peringkat akhir (Ruling R20): game 1 generasi yang selesai karena pensiun → yang pensiun (`finisher`) peringkat 1,
-// sisanya menurut skor. Banyak generasi atau waktu habis → murni menurut skor.
-export function finalRanking(state, finisher = null) {
-  const r = ranking(state);
-  if (finisher == null || state.settings.generations !== 1) return r;
-  return [...r.filter(x => x.p === finisher), ...r.filter(x => x.p !== finisher)];
+// Peringkat akhir (Ruling R45, menggantikan R20): yang sudah finis (pensiun di generasi terakhir) menurut urutan finis,
+// lalu sisanya menurut skor. Berlaku juga saat waktu habis.
+export function finalRanking(state) {
+  const r = ranking(state), fin = state.finishers ?? [];
+  return [...fin.map(p => r.find(x => x.p === p)).filter(Boolean), ...r.filter(x => !fin.includes(x.p))];
 }
 
 // Hasil akhir untuk semua tampilan (layar akhir, gambar bagikan, toast): satu sumber, UI tidak memutuskan.
-// retiredFirst: peringkat 1 adalah orang yang pensiun duluan (yang mengakhiri game).
+// finishers: kursi yang finis, urut finis (juara 1, 2, 3…). retiredFirst: peringkat 1 adalah yang finis pertama.
 export function standings(state) {
   const r = state.result;
-  if (!r) return { reason: 'finish', ranking: [], winner: null, finisher: null, retiredFirst: false };
+  if (!r) return { reason: 'finish', ranking: [], winner: null, finisher: null, finishers: [], retiredFirst: false };
   let rk = r.ranking ?? [];
   const winner = r.winner ?? rk[0]?.p ?? null;
   if (winner != null && rk[0]?.p !== winner) rk = [...rk.filter(x => x.p === winner), ...rk.filter(x => x.p !== winner)];
-  // Hasil lama tanpa `finisher`: game 1 generasi yang selesai = pemenangnya yang pensiun.
+  // Hasil lama (sebelum R45) tanpa `finishers`/`finisher`: game 1 generasi yang selesai = pemenangnya yang pensiun.
   const finisher = r.finisher !== undefined ? r.finisher
     : (r.reason === 'finish' && state.settings?.generations === 1 ? winner : null);
-  return { reason: r.reason, ranking: rk, winner, finisher,
-    retiredFirst: r.reason === 'finish' && finisher != null && finisher === winner };
+  const finishers = Array.isArray(r.finishers) ? [...r.finishers] : finisher != null ? [finisher] : [];
+  return { reason: r.reason, ranking: rk, winner, finisher, finishers,
+    retiredFirst: finisher != null && finisher === winner };
 }
 
 const AWARDS = [

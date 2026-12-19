@@ -3,7 +3,7 @@ import { apply } from '../src/core/engine.js';
 import { BAL } from '../src/core/balance.js';
 import { NASIB, NASIB_NO_REZEKI } from '../src/core/cards.js';
 import { pay, gain, paySalary, tickDebt } from '../src/core/rules/rezeki.js';
-import { seqRand as seqExact, game, types, ofType } from './helpers.mjs';
+import { seqRand as seqExact, game, types, ofType, settle } from './helpers.mjs';
 
 const ROLL = p => ({ type: 'ROLL', p });
 const DECIDE = (p, yes) => ({ type: 'DECIDE', p, yes });
@@ -42,7 +42,7 @@ test('rezeki off: all coin effects ignored', () => {
   // petak Jurus 7: kartu gratis, tanpa pending
   let r = apply(game({ players: [{ pos: 5 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.players[0].cards.length, 1);
-  assert.equal(r.state.pending.kind, 'turn');
+  assert.equal(r.state.pending.kind, 'ack');
   assert.equal(r.state.players[0].coins, 0);
   // ular: tanpa sogok
   r = apply(game({ players: [{ pos: 24 }, {}] }), ROLL(0), seqRand([1]));
@@ -100,7 +100,8 @@ test('jurus tile becomes purchase', () => {
   assert.equal(yes.state.players[0].coins, 40 - BAL.cardPrice);
   assert.equal(yes.state.players[0].cards.length, 1);
   assert.deepEqual(ofType(yes.events, 'buy'), [{ type: 'buy', p: 0, what: 'card', price: BAL.cardPrice }]);
-  assert.equal(yes.state.turn, 1);
+  assert.equal(yes.state.pending.kind, 'ack');
+  assert.equal(settle(yes.state).turn, 1);
   for (const act of [DECIDE(0, false), TIMEOUT(0)]) {
     const no = apply(r.state, act, seqRand([]));
     assert.equal(no.state.players[0].coins, 40);
@@ -142,12 +143,12 @@ test('snake offers sogok', () => {
     assert.equal(no.state.players[0].coins, coins);
     assert.equal(no.state.players[0].stats.snakes, 1);
     assert.equal(no.state.players[0].cards.length, 1); // kartu hiburan
-    assert.equal(no.state.turn, 1);
+    assert.equal(settle(no.state).turn, 1);
   }
   // koin kurang: tidak ada tawaran
   r = apply(R({ players: [{ pos: 24, coins: cost - 1 }, {}] }), ROLL(0), seqRand([1]));
   assert.equal(r.state.players[0].pos, 6);
-  assert.equal(r.state.pending.kind, 'turn');
+  assert.equal(r.state.pending.kind, 'ack');   // kartu hiburan → R46
 });
 
 test('declining sogok continues the tile chain', () => {
@@ -156,7 +157,7 @@ test('declining sogok continues the tile chain', () => {
   assert.equal(r.state.pending.kind, 'sogok');
   const no = apply(r.state, DECIDE(0, false), seqRand([]));
   assert.equal(no.state.players[0].pos, 10);
-  assert.equal(no.state.turn, 1);
+  assert.equal(settle(no.state).turn, 1);
 });
 
 test('pinjol adds debt', () => {

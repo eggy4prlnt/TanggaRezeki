@@ -27,18 +27,19 @@ test('retire in gen 1 of 2 starts generation 2', () => {
   assert.equal(r.state.over, false); assert.equal(r.state.turn, 1);
 });
 
-test('retire in the last generation ends the game; winner = rank 1, not auto the retiree', () => {
+test('2 players: retiring in the last generation ends the game; the finisher is #1 even with a lower score (R45)', () => {
   const s = G(2, { gen: 2, genScores: [] }, {});
   s.players[1].genScores = [500]; s.players[1].gen = 2;
   const r = apply(s, ROLL(0), seqRand([1]));
   const o = ofType(r.events, 'over')[0];
-  assert.equal(o.reason, 'finish'); assert.equal(o.ranking[0].p, 1);
-  assert.equal(r.state.result.winner, 1);
-  assert.deepEqual(r.state.result, { reason: 'finish', ranking: o.ranking, winner: 1, finisher: 0 });
+  assert.equal(o.reason, 'finish'); assert.equal(o.ranking[0].p, 0);
+  assert.ok(o.ranking[0].total < o.ranking[1].total);
+  assert.equal(ofType(r.events, 'retire')[0].place, 1);
+  assert.deepEqual(r.state.result, { reason: 'finish', ranking: o.ranking, winner: 0, finisher: 0, finishers: [0] });
   assert.ok(r.state.over);
 });
 
-test('generations: 1 -> the retiree wins even with a lower score and is ranked #1 everywhere (R20)', () => {
+test('generations: 1 -> the retiree wins even with a lower score and is ranked #1 everywhere', () => {
   const s = G(1);
   s.players[1].coins = 5000;
   const r = apply(s, ROLL(0), seqRand([1]));
@@ -60,16 +61,12 @@ test('standings: 1-gen result saved before R20 (winner != ranking[0]) still puts
   assert.equal(st.finisher, 0); assert.equal(st.retiredFirst, true);
 });
 
-test('generations > 1: finisher is not moved up; retiredFirst only if #1 is the finisher', () => {
-  const s = G(2, { gen: 2 });
-  s.players[1].genScores = [500]; s.players[1].gen = 2;
-  const r = apply(s, ROLL(0), seqRand([1]));
-  const st = standings(r.state);
+test('standings: result saved before R45 with a score winner keeps it (retiredFirst false)', () => {
+  const s = G(2);
+  s.result = { reason: 'finish', ranking: [{ p: 1, total: 900 }, { p: 0, total: 300 }], winner: 1, finisher: 0 };
+  const st = standings(s);
   assert.equal(st.winner, 1); assert.equal(st.finisher, 0); assert.equal(st.retiredFirst, false);
-  const s2 = G(2, { gen: 2 });
-  const r2 = apply(s2, ROLL(0), seqRand([1]));
-  const st2 = standings(r2.state);
-  assert.equal(st2.winner, 0); assert.equal(st2.retiredFirst, true);
+  assert.deepEqual(st.finishers, [0]);
 });
 
 test('salary works again in the new generation', () => {
@@ -88,7 +85,7 @@ test('time up waits for the turn to end', () => {
   const o = ofType(b.events, 'over')[0];
   assert.equal(o.reason, 'time');
   assert.ok(!types(b.events).includes('turn'));
-  assert.deepEqual(b.state.result, { reason: 'time', ranking: o.ranking, winner: o.ranking[0].p, finisher: null });
+  assert.deepEqual(b.state.result, { reason: 'time', ranking: o.ranking, winner: o.ranking[0].p, finisher: null, finishers: [] });
   assert.equal(standings(b.state).retiredFirst, false);
 });
 

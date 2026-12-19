@@ -35,6 +35,7 @@ export function chooseAction(state, p, rand) {
       const card = defs.length && rand(100) < BOT.defendPct ? pick(defs, rand) : null;
       return { type: 'DEFEND', p, card };
     }
+    case 'ack': return { type: 'ACK', p };
     case 'buy_card': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.cardSpare);
     case 'buy_prop': return decide(p, me.coins - pend.price >= BOT.propKeep);
     case 'buy_house': return decide(p, !me.house && state.settings.retire === 'lengkap' && me.coins >= pend.price + BOT.houseSpare);

@@ -16,6 +16,11 @@ const HANDLERS = {
     expectPending(s, a, 'turn');
     afterResolve(s, a.p, rollAndMove(s, a.p, rand, ev), rand, ev);
   },
+  // Pemain yang beraksi sudah menutup kartu Jurus/Nasib dari gilirannya sendiri (Ruling R46) → giliran pindah.
+  ACK(s, a, rand, ev) {
+    expectPending(s, a, 'ack');
+    nextTurn(s, ev, rand);
+  },
   PLAY_CARD(s, a, rand, ev) {
     expectPending(s, a, 'turn');
     playCard(s, a, rand, ev); // pemain tetap boleh ROLL setelahnya
@@ -32,11 +37,12 @@ const HANDLERS = {
   // ditandai dan berakhir saat nextTurn akan membuat pending 'turn' berikutnya.
   TIME_UP(s, a, rand, ev) {
     s.timeUp = true;
-    if (!s.pending || s.pending.kind === 'turn') endGame(s, 'time', ev);
+    if (!s.pending || s.pending.kind === 'turn' || s.pending.kind === 'ack') endGame(s, 'time', ev);
   },
   // Dari host: waktu giliran habis. Tangkis = tanpa tangkisan; keputusan beli/sogok = tidak. (Pending lain ditangani Task 7.)
   TIMEOUT(s, a, rand, ev) {
     if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
+    if (s.pending?.kind === 'ack') { expectPending(s, a, 'ack'); return nextTurn(s, ev, rand); }
     expectPending(s, a, 'defend');
     resolveDefense(s, { ...a, card: null }, rand, ev);
   },
@@ -103,23 +109,33 @@ export function resume(s, then, rand, ev) {
 }
 
 // Setelah efek petak selesai: tunggu keputusan, atau cek petak akhir, lalu giliran berikutnya.
+// Ruling R46: bila di giliran ini pemain mendapat kartu Jurus atau mengambil kartu Nasib (s.turnReveal), giliran baru
+// pindah setelah dia menutup kartunya (pending 'ack' → aksi ACK, atau TIMEOUT dari host).
 function afterResolve(s, p, result, rand, ev) {
   if (result === PAUSED) return;
   if (s.players[p].pos === s.size) {
     retireOrReject(s, p, rand, ev);
     if (s.over) return;
   }
+  if (s.turnReveal) {
+    s.pending = { kind: 'ack', p, nasib: !!s.turnReveal.nasib, then: null };
+    return;
+  }
   nextTurn(s, ev, rand);
 }
 
-// Giliran pindah ke kursi berikutnya; pemain dengan skip > 0 dilewati (skip berkurang 1).
-// Ronde bertambah setiap kali urutan kembali ke kursi 0.
+// Giliran pindah ke kursi berikutnya; pemain dengan skip > 0 dilewati (skip berkurang 1), pemain yang sudah finis
+// (Ruling R45, s.finishers) tidak dapat giliran lagi. Ronde bertambah setiap kali urutan kembali ke kursi 0.
 export function nextTurn(s, ev, rand) {
+  s.turnReveal = null;
   if (s.timeUp) return endGame(s, 'time', ev);
+  const done = s.finishers ?? [];
+  if (done.length >= s.players.length) return endGame(s, 'finish', ev);   // pengaman: tidak ada yang tersisa
   let i = s.turn;
   for (;;) {
     i = (i + 1) % s.players.length;
     if (i === 0) s.round++;
+    if (done.includes(i)) continue;
     const pl = s.players[i];
     if (pl.skip > 0) { pl.skip--; ev.push({ type: 'skip', p: i }); continue; }
     break;

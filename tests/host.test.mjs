@@ -563,3 +563,84 @@ test('SEEN acks: timers start after every acking client finished animating (capp
   run(env, 30_000);
   assert.ok(env.host.seq > seq2, 'cap: the game goes on without SEEN');
 });
+
+// ---------- Ruling R46: giliran pindah setelah pemain menutup kartu Jurus/Nasib (pending 'ack') ----------
+
+function ackSetup(o = {}) {
+  const env = setup({ settings: { turnSec: 30 }, names: ['Ani'], ...o });
+  env.host.start();
+  const s = env.host._state;
+  s.pending = { kind: 'ack', p: 0, nasib: true, then: null };   // seolah kursi 0 baru mengambil Nasib
+  env.host._commit([]);
+  return env;
+}
+
+test('R46: server waits for ACK from the acting seat before the turn passes', () => {
+  const env = ackSetup();
+  const [ani] = env.clients;
+  env.clock.advance(29_000);
+  assert.equal(env.host.state.pending.kind, 'ack');
+  assert.equal(env.host.state.turn, 0);
+  assert.equal(env.owner.last(MSG.STATE).timerMs, 30_000, 'actor sees a turn timer while the dialog is open');
+  ani.intent({ type: 'ACK' });                       // kursi lain: diabaikan (p selalu kursi pengirim)
+  ani.intent({ type: 'ROLL' });
+  assert.equal(env.host.state.pending.kind, 'ack');
+  env.owner.intent({ type: 'ACK' });
+  assert.equal(env.host.state.turn, 1);
+  assert.equal(env.host.state.pending.kind, 'turn');
+});
+
+test('R46: without ACK the turn timer expires and the turn passes', () => {
+  const env = ackSetup();
+  env.clock.advance(29_900);
+  assert.equal(env.host.state.pending.kind, 'ack');
+  env.clock.advance(200);
+  assert.equal(env.host.state.turn, 1);
+  assert.equal(env.host.state.players[0].idleTurns, 1);
+});
+
+test('R46: a disconnected actor does not block — the ack resolves like a bot (reveal delay), not after the turn timer', () => {
+  const env = ackSetup({ botDelayMs: 900 });
+  env.owner.conn.close();
+  env.clock.advance(2_400);
+  assert.equal(env.host.state.pending.kind, 'ack');
+  env.clock.advance(200);
+  assert.equal(env.host.state.turn, 1, 'passed after ~2.5 s');
+});
+
+test('R46: bots wait ~2.5 s after their own Nasib / Jurus play, 0.9 s otherwise', () => {
+  const env = setup({ names: [], bots: 1, botDelayMs: 900 });
+  env.host.start();
+  const s = env.host._state;
+  s.turn = 1; s.pending = { kind: 'ack', p: 1, nasib: true, then: null };
+  env.host._commit([]);
+  env.clock.advance(2_400);
+  assert.equal(env.host.state.pending.kind, 'ack');
+  env.clock.advance(200);
+  assert.equal(env.host.state.turn, 0);
+  // kartu yang didapat bot (rahasia, tanpa dialog untuk orang lain): jeda bot biasa
+  s.turn = 1;
+  const s2 = env.host._state;
+  s2.turn = 1; s2.pending = { kind: 'ack', p: 1, nasib: false, then: null };
+  env.host._commit([]);
+  env.clock.advance(950);
+  assert.equal(env.host.state.turn, 0);
+  // bot baru memainkan Jurus: lemparan dadunya menunggu 2,5 detik
+  const s3 = env.host._state;
+  s3.turn = 1; s3.pending = { kind: 'turn', p: 1, cardUsed: true, then: null };
+  env.host._commit([{ type: 'card_play', p: 1, card: 'SANTET', target: 0 }]);
+  env.clock.advance(2_400);
+  assert.equal(env.host.state.turn, 1);
+  assert.ok(!env.events.slice(-3).some(e => e.type === 'dice' && e.p === 1));
+  env.clock.advance(200);
+  assert.ok(env.events.some(e => e.type === 'dice' && e.p === 1));
+});
+
+test('R43: SEEN cap grows with long batches (6 hops + ladder + Nasib) and stays bounded', async () => {
+  const { animCapMs, HOST } = await import('../src/net/host.js');
+  assert.equal(animCapMs([]), HOST.ackCapMs);
+  const long = [{ type: 'dice' }, { type: 'move', path: [1, 2, 3, 4, 5, 6] }, { type: 'ladder' },
+    { type: 'nasib' }, { type: 'move', path: [7, 8, 9, 10] }, { type: 'snake' }, { type: 'card_gain' }];
+  assert.ok(animCapMs(long) > 15_000, `cap ${animCapMs(long)}`);
+  assert.equal(animCapMs(Array(100).fill({ type: 'snake' })), HOST.ackCapMaxMs);
+});

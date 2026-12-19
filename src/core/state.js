@@ -55,6 +55,8 @@ export function createGame(settingsIn, seats, rand) {
     players: seats.map(s => newPlayer(s, coins)),
     deck: shuffle(buildDeck(settings.intensity), rand), discard: [], traps: {}, owners: {},
     pending: turnPending(0), over: false, result: null,
+    finishers: [],      // Ruling R45: kursi yang sudah pensiun di generasi terakhir, urut finis (juara 1, 2, 3…)
+    turnReveal: null,   // Ruling R46: { nasib?, card? } yang didapat pemain giliran ini (lihat engine.afterResolve)
   };
   // Fase awal sudah "dimasuki": gaji hanya untuk fase yang benar-benar dimasuki.
   if (settings.rezeki) for (const p of state.players) p.seenPhases.push(phaseOf(getBoard(state.size), 1).id);

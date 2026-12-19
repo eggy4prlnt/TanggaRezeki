@@ -16,13 +16,17 @@ export function canRetire(state, p) {
   return { ok: missing.length === 0, missing };
 }
 
-// Akhiri game. `finisher` = yang pensiun dan mengakhiri game (null bila waktu habis). Pemenang = peringkat 1 dari
-// finalRanking: game 1 generasi → finisher di depan (Ruling R20); selain itu menurut skor.
-export function endGame(state, reason, ev, finisher = null) {
-  const r = finalRanking(state, finisher);
+// Berapa pemain harus finis sebelum game selesai (Ruling R45): 3, atau semua kecuali satu bila pemainnya lebih sedikit.
+export const finishGoal = state => Math.max(1, Math.min(3, state.players.length - 1));
+
+// Akhiri game ('finish' = cukup pemain finis, 'time' = batas waktu). Peringkat (Ruling R45, menggantikan R20):
+// yang finis menurut urutan finis, lalu sisanya menurut skor. `finisher` = juara 1 yang finis (null bila belum ada).
+export function endGame(state, reason, ev) {
+  const r = finalRanking(state);
+  const finishers = [...(state.finishers ?? [])];
   state.over = true;
   state.pending = null;
-  state.result = { reason, ranking: r, winner: r[0].p, finisher };
+  state.result = { reason, ranking: r, winner: r[0].p, finisher: finishers[0] ?? null, finishers };
   ev.push({ type: 'over', reason, ranking: r });
 }
 
@@ -37,7 +41,8 @@ function newGeneration(state, p, ev) {
   ev.push({ type: 'newgen', p, gen: pl.gen, coins: pl.coins });
 }
 
-// Syarat terpenuhi → pensiun: generasi terakhir mengakhiri game, selain itu generasi baru dimulai.
+// Syarat terpenuhi → pensiun: generasi terakhir = finis (Ruling R45: dapat tempat 1, 2, 3…, keluar dari urutan giliran,
+// bidak tetap di petak akhir; game selesai setelah finishGoal pemain finis), selain itu generasi baru dimulai.
 // Tidak → (Ruling R7) bidak kembali ke petak pertama fase 'Nikah & Keluarga', langsung menikah, TANPA meresolusi
 // petak itu; seenPhases fase itu dan sesudahnya dihapus supaya gaji cair lagi ("kerja lagi").
 // Mengembalikan true bila pensiun.
@@ -46,10 +51,13 @@ export function retireOrReject(state, p, rand, ev) {
   const pl = state.players[p];
   if (ok) {
     const g = genProgress(state, p), score = g.tiles + g.retire + g.reqs;
-    ev.push({ type: 'retire', p, gen: pl.gen, score });
     if (pl.gen >= state.settings.generations) {
-      endGame(state, 'finish', ev, p);
+      state.finishers = [...(state.finishers ?? []), p];
+      const place = state.finishers.length;
+      ev.push({ type: 'retire', p, gen: pl.gen, score, place });
+      if (place >= finishGoal(state)) endGame(state, 'finish', ev);
     } else {
+      ev.push({ type: 'retire', p, gen: pl.gen, score });
       pl.genScores.push(score);
       newGeneration(state, p, ev);
     }

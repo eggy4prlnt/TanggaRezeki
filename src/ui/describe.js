@@ -4,6 +4,7 @@ import { JURUS, NASIB, effectValues, cardDesc } from '../core/cards.js';
 import { BAL } from '../core/balance.js';
 import { phaseOf } from '../core/boards.js';
 import { boardOf } from '../core/state.js';
+import { finishGoal } from '../core/rules/retire.js';
 
 // Penanda '(kamu)' di samping nama sendiri — dilewati bila namanya memang 'Kamu' (hindari 'Kamu (kamu)').
 export const meTag = name => (String(name).trim().toLowerCase() === 'kamu' ? '' : ' (kamu)');
@@ -108,7 +109,13 @@ export function describe(ev, ctx) {
       const miss = list((ev.missing ?? []).map(m => MISSING[m] ?? m));
       return out('🚫 BELUM BISA PENSIUN!', `Kurang ${miss || 'syarat'}. ${name} balik kerja ke petak ${ev.to}.`, 'bad');
     }
-    case 'retire': return out('🏖️ PENSIUN!', `${name} pensiun di generasi ${ev.gen} (skor ${ev.score}).`, 'good');
+    case 'retire': {
+      if (!ev.place) return out('🏖️ PENSIUN!', `${name} pensiun di generasi ${ev.gen} (skor ${ev.score}).`, 'good');
+      const goal = st.players ? finishGoal(st) : 3, left = goal - ev.place;
+      const more = left > 0 ? ` Game lanjut sampai ${goal} pemain pensiun (kurang ${left}).` : '';
+      return out(`🏖️ PENSIUN! JUARA ${ev.place}`, `${name} finis ke-${ev.place}.${more}`, 'good',
+        `${name} pensiun, finis ke-${ev.place} (skor ${ev.score}).`);
+    }
     case 'newgen': return out(`👶 GENERASI ${ev.gen}!`, `Anak ${ev.p === ctx.me ? 'kamu' : name} mulai dari petak 1 dengan warisan ${ev.coins} koin.`, 'good');
     case 'over': {
       const top = ev.ranking?.[0];
@@ -165,8 +172,10 @@ export function playerInfo(state, i, online) {
         have: pl.coins, need: BAL.savingsMin });
     }
   }
+  const place = (state.finishers ?? []).indexOf(i);   // Ruling R45: sudah finis → tidak dapat giliran lagi
   return {
-    phase: phaseOf(board, pl.pos).name,
+    phase: place >= 0 ? `🏖️ Finis ke-${place + 1}` : phaseOf(board, pl.pos).name,
+    place: place >= 0 ? place + 1 : null,
     cards, flags, reqs,
     coins: s.rezeki ? pl.coins : null,
     debt: s.rezeki && pl.debt > 0 ? pl.debt : null,

@@ -1,4 +1,5 @@
 // helpers.mjs — alat bantu tes aturan inti.
+import { apply } from '../src/core/engine.js';
 import { createGame } from '../src/core/state.js';
 import { BOARD_PREVIEW } from './fixtures/board-preview.mjs';
 
@@ -30,3 +31,10 @@ export function game(o = {}) {
 
 export const types = events => events.map(e => e.type);
 export const ofType = (events, t) => events.filter(e => e.type === t);
+
+// Ruling R46: giliran yang memberi kartu Jurus / Nasib berhenti di pending 'ack' sampai pemainnya menutup kartu.
+// settle(state) menjalankan ACK itu (rand tanpa kejar-kejaran) supaya tes bisa memeriksa giliran berikutnya.
+export function settle(state) {
+  if (state.pending?.kind !== 'ack') return state;
+  return apply(state, { type: 'ACK', p: state.pending.p }, n => n - 1).state;
+}

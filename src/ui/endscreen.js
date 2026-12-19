@@ -19,13 +19,18 @@ export function shareData(state, date = new Date()) {
   };
 }
 
-// Judul dan kalimat layar akhir, dari standings() inti. "Pensiun duluan" hanya bila peringkat 1 memang pensiun duluan.
+// Judul dan kalimat layar akhir, dari standings() inti (Ruling R45: yang finis menurut urutan finis, sisanya skor).
 export function endHeadline(state) {
   const r = standings(state), name = p => state.players[p]?.name ?? '—';
   const win = r.winner != null ? name(r.winner) : '—';
-  if (r.reason === 'time') return { title: `🏆 ${win} memimpin saat waktu habis!`, tag: 'Batas waktu habis, pemenang dari skor.' };
+  const rest = r.finishers.slice(1).map((p, k) => `juara ${k + 2} ${name(p)}`).join(', ');
+  const others = rest ? ` ${rest[0].toUpperCase()}${rest.slice(1)}.` : '';
+  if (r.reason === 'time') {
+    if (!r.finishers.length) return { title: `🏆 ${win} memimpin saat waktu habis!`, tag: 'Batas waktu habis, pemenang dari skor.' };
+    return { title: `🏆 ${win} menang!`, tag: `Waktu habis. ${win} pensiun duluan.${others} Sisanya diurutkan dari skor.` };
+  }
   const title = `🏆 ${win} menang!`;
-  if (r.retiredFirst) return { title, tag: 'Pensiun duluan dengan tenang.' };
+  if (r.retiredFirst) return { title, tag: others ? `Pensiun duluan.${others}` : 'Pensiun duluan dengan tenang.' };
   if (r.finisher != null) return { title, tag: `${name(r.finisher)} pensiun duluan, tapi total skor ${win} paling tinggi.` };
   return { title, tag: 'Menang dari total skor.' };
 }
@@ -41,7 +46,9 @@ export function showEndScreen(state, me, o = {}) {
   const rows = r.ranking.map(({ p, total }, k) => {
     const q = state.players[p], sc = scoreOf(state, p);
     const parts = { ...sc.parts, past: sc.total - Object.values(sc.parts).reduce((a, b) => a + b, 0) };
-    const chips = PARTS.filter(([key]) => parts[key]).map(([key, label]) => `<span>${label} <b>${parts[key]}</b></span>`).join('');
+    const place = r.finishers.indexOf(p);
+    const chips = (place >= 0 ? `<span class="fin">🏖️ Pensiun ke-${place + 1}</span>` : '')
+      + PARTS.filter(([key]) => parts[key]).map(([key, label]) => `<span>${label} <b>${parts[key]}</b></span>`).join('');
     return `<li class="${p === me ? 'me' : ''}${k < 3 ? ' podium' : ''}">
       <span class="rk">${['🥇', '🥈', '🥉'][k] ?? k + 1}</span>
       <span class="av" style="--c:${esc(q.color)}">${esc(q.avatar)}</span>

@@ -27,6 +27,7 @@ export function gainCard(state, p, reason, rand, ev) {
   const card = drawCard(state, rand);
   if (card == null) return null;
   pl.cards.push(card);
+  state.turnReveal = { ...state.turnReveal, card: true };   // Ruling R46: ditutup pemain sebelum giliran pindah
   ev.push({ type: 'card_gain', p, card, reason });
   return card;
 }
@@ -154,6 +155,7 @@ export function applyNasib(state, p, rand, ev) {
   const roll = rand(6) + 1;
   const [, , text, fx] = card.rows.find(([lo, hi]) => roll >= lo && roll <= hi);
   ev.push({ type: 'nasib', p, title: card.title, roll, text });
+  state.turnReveal = { ...state.turnReveal, nasib: true };
   for (let i = 0; i < (fx.card || 0); i++) gainCard(state, p, 'nasib', rand, ev);
   if (fx.skip) pl.skip += fx.skip;
   const start = pl.pos;

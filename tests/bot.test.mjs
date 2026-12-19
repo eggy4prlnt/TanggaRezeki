@@ -92,7 +92,8 @@ test('bot: Syarat Lengkap tanpa Properti selalu selesai (papan 100/150/200 × Re
       const res = playGame({ preset: 'normal', players: 4, rand: makeRand(seed), maxActions: 15000,
         settings: { size, rezeki, generations, retire: 'lengkap', property: false } });
       assert.equal(res.state.over, true);
-      assert.ok(res.rounds <= 250 * generations, `terlalu lama: ${res.rounds} ronde (papan ${size}, ${rezeki}, gen ${generations}, seed ${seed})`);
+      assert.ok(res.rounds <= 400 * generations,   // R45: game jalan terus sampai 3 dari 4 pemain finis
+         `terlalu lama: ${res.rounds} ronde (papan ${size}, ${rezeki}, gen ${generations}, seed ${seed})`);
     }
   }
 });

@@ -19,7 +19,8 @@ export const REJECT = Object.freeze({
 });
 
 // Aksi yang boleh dikirim pemain lewat INTENT (TIMEOUT dan TIME_UP hanya dibuat host).
-export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE']);
+// ACK = pemain menutup kartu Jurus/Nasib dari gilirannya sendiri (Ruling R46).
+export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE', 'ACK']);
 
 // Perintah OWNER: settings{patch}, add_bot, remove{seat}, kick{seat}, start, again (Main Lagi).
 export const OWNER_OPS = Object.freeze(['settings', 'add_bot', 'remove', 'kick', 'start', 'again']);

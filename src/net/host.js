@@ -31,8 +31,11 @@ export const HOST = {
   dropMs: 20000,        // diam selama ini → dianggap putus
   defendMs: 8000,       // dialog tangkis
   botDelayMs: 900,      // jeda bot/autopilot supaya UI sempat menganimasikan
+  botRevealMs: 2500,    // Ruling R46: jeda setelah bot memainkan Jurus / mengambil Nasib (pemain lain sempat membaca)
   afkTurns: 2,          // giliran diam berturut-turut sebelum autopilot
-  ackCapMs: 10000,      // paling lama menunggu SEEN (animasi klien) sebelum timer berikutnya mulai
+  ackCapMs: 10000,      // paling lama menunggu SEEN (animasi klien) sebelum timer berikutnya mulai (minimal;
+                        // batch panjang dapat batas lebih lama, lihat animCapMs — Ruling R43)
+  ackCapMaxMs: 30000,
   ownerGraceMs: 30000,  // pemilik putus selama ini → kepemilikan pindah
 };
 
@@ -43,9 +46,11 @@ const isSeatNo = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
 
 export class HostSession {
   // `snapshot` (opsional): objek dari snapshot() untuk melanjutkan room (server restart).
+  // botRevealMs bawaan: 2,5 detik; bila botDelayMs disetel lebih cepat dari bawaan (uji otomatis), ikut secepat itu.
   constructor({ transport, clock, rand, code, botDelayMs = HOST.botDelayMs, ackCapMs = HOST.ackCapMs,
-    snapshot = null }) {
-    Object.assign(this, { transport, clock, rand, botDelayMs, ackCapMs });
+    botRevealMs = botDelayMs < HOST.botDelayMs ? botDelayMs : HOST.botRevealMs, snapshot = null }) {
+    Object.assign(this, { transport, clock, rand, botDelayMs, ackCapMs, botRevealMs });
+    this.capMs = ackCapMs;
     this.lastHumanAt = clock.now();  // pesan terakhir dari klien manusia mana pun (server: kedaluwarsa room)
     this.listeners = {};
     this.conns = new Set();       // { conn, seat: seatObj|null, lastSeen, dead, acks, ackSeq }
@@ -446,7 +451,8 @@ export class HostSession {
       const pend = s.pending, seat = this.seats[pend.p], pl = s.players[pend.p];
       if (pend.kind === 'turn' && seat.away && !pl.bot) pl.autopilot = true;
     }
-    const plan = s.over ? null : this._plan();
+    const plan = s.over ? null : this._plan(events);
+    this.capMs = this.ackCapMs < HOST.ackCapMs ? this.ackCapMs : animCapMs(events, this.ackCapMs);   // tes: batas tetap
     this._keepDeadline(plan, events);
     this.seq++;
     this._save();
@@ -468,9 +474,16 @@ export class HostSession {
     if (this.tDeadline != null) plan.ms = Math.max(0, this.tDeadline - this.clock.now());
   }
 
-  _plan() {
+  // Ruling R46: pending 'ack' milik kursi manusia yang putus tidak ditunggu (dijalankan seperti bot). Bot (dan autopilot)
+  // menunggu botRevealMs setelah memainkan Jurus atau sebelum menutup Nasib-nya, supaya pemain lain sempat membaca.
+  _plan(events = []) {
     const s = this._state, pend = s.pending, pl = s.players[pend.p];
-    if (pl.bot || pl.autopilot || this.autoTurn === pend.p) return { bot: true, ms: this.botDelayMs };
+    const awayAck = pend.kind === 'ack' && !pl.bot && !this.seats[pend.p]?.conn;
+    if (pl.bot || pl.autopilot || this.autoTurn === pend.p || awayAck) {
+      const reveal = (pend.kind === 'ack' && pend.nasib)
+        || (pend.kind === 'turn' && events.some(e => e.type === 'card_play' && e.p === pend.p));
+      return { bot: true, ms: reveal ? Math.max(this.botDelayMs, this.botRevealMs) : this.botDelayMs };
+    }
     return { bot: false, ms: pend.kind === 'defend' ? HOST.defendMs : s.settings.turnSec * 1000 };
   }
 
@@ -503,7 +516,7 @@ export class HostSession {
     };
     if (this._allSeen()) return start();
     this.seenWait = start;
-    this.ackTimer = this.clock.setTimeout(() => { this.ackTimer = null; this.seenWait?.(); }, this.ackCapMs);
+    this.ackTimer = this.clock.setTimeout(() => { this.ackTimer = null; this.seenWait?.(); }, this.capMs);
   }
 
   _allSeen() {
@@ -636,6 +649,17 @@ export class HostSession {
   _emit(event, data) {
     for (const cb of this.listeners[event] ?? []) cb(data);
   }
+}
+
+// Batas tunggu SEEN untuk satu batch event (Ruling R43: langkah bidak lebih lambat). Perkiraan kasar lama animasi di
+// kecepatan normal + kelonggaran; paling sedikit `minMs`, paling lama HOST.ackCapMaxMs.
+const ANIM_MS = { dice: 2200, ladder: 4000, snake: 4500, trap: 2000, senggol: 1200, card_gain: 1300, card_play: 1800,
+  nasib: 4000, effect: 2000, defend: 1500, retire: 2500, newgen: 1500, over: 2500, buy: 1000, rent: 1000, married: 1100,
+  retire_reject: 1200, skip: 1500, sogok: 1100, coins: 500, bounce: 400 };
+export function animCapMs(events, minMs = HOST.ackCapMs) {
+  let ms = 4000;
+  for (const e of events ?? []) ms += e.type === 'move' ? 450 * (e.path?.length ?? 1) + 300 : ANIM_MS[e.type] ?? 300;
+  return Math.min(HOST.ackCapMaxMs, Math.max(minMs, ms));
 }
 
 // Salin hanya field aksi yang dikenal; `p` selalu kursi pengirim.

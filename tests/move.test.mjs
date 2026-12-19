@@ -53,7 +53,7 @@ test('exact finish wins (retire mati)', () => {
   assert.deepEqual(o.ranking.map(x => x.p), [0, 1]);
   assert.ok(types(events).indexOf('retire') < types(events).indexOf('over'));
   assert.equal(state.over, true);
-  assert.deepEqual(state.result, { reason: 'finish', ranking: o.ranking, winner: 0, finisher: 0 });
+  assert.deepEqual(state.result, { reason: 'finish', ranking: o.ranking, winner: 0, finisher: 0, finishers: [0] });
   assert.equal(state.pending, null);
   assert.ok(!types(events).includes('turn'));
   throwsCode(() => apply(state, ROLL(1), seqRand([0])), 'game_over');
@@ -134,7 +134,7 @@ test('chain terminates', () => {
   assert.ok(n >= 1 && n <= 5, `rantai nasib ${n}`);
   const pos = state.players[0].pos;
   assert.ok(pos >= 1 && pos <= 100);
-  assert.equal(state.pending.p, 1);
+  assert.deepEqual(state.pending, { kind: 'ack', p: 0, nasib: true, then: null });   // R46: tunggu kartu Nasib ditutup
 });
 
 test('turn order wraps and round increments', () => {

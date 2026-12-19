@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { shareLayout, shareFileName, fitText, approxMeasure, presetOf, presetLabel, MAX_AWARDS, CARD_W, CARD_H,
   shareImage } from '../src/ui/sharecard.js';
 import { PRESETS } from '../src/core/settings.js';
+import { standings } from '../src/core/score.js';
 
 const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
 const mkPlayers = n => Array.from({ length: n }, (_, i) => ({ name: `Pemain ${i + 1}`, avatar: '🙂', color: COLORS[i] }));
@@ -99,7 +100,7 @@ test('shareImage uses Web Share with files when supported, else falls back (no d
   assert.equal(cancel, 'cancelled');
 });
 
-test('R20: end screen and share image agree — 1-gen retiree is #1 on both, tag line fits the ending', async () => {
+test('R45: end screen and share image agree — the first finisher is #1 on both, tag line fits the ending', async () => {
   const { apply } = await import('../src/core/engine.js');
   const { game, seqRand } = await import('./helpers.mjs');
   const { shareData, endHeadline } = await import('../src/ui/endscreen.js');
@@ -115,16 +116,26 @@ test('R20: end screen and share image agree — 1-gen retiree is #1 on both, tag
   const h = endHeadline(state);
   assert.match(h.title, /Ani menang/);
   assert.equal(h.tag, 'Pensiun duluan dengan tenang.');
-  // Banyak generasi: pemenang dari skor, bukan yang pensiun → kalimat lain.
+  // Banyak generasi: yang finis tetap di depan walau skor generasi lalu lawan lebih tinggi (R45 menggantikan R20).
   const m = game({ settings: { generations: 2, rezeki: 'sedang', retire: 'ringan' },
     players: [{ pos: 98, married: true, gen: 2, name: 'Ani' }, { pos: 20, gen: 2, genScores: [500], name: 'Budi' }] });
   const r2 = apply(m, { type: 'ROLL', p: 0 }, seqRand([1, 99])).state;
-  assert.equal(shareData(r2, date).ranking[0].p, 1);
-  const h2 = endHeadline(r2);
-  assert.match(h2.title, /Budi menang/);
-  assert.notEqual(h2.tag, 'Pensiun duluan dengan tenang.');
-  assert.match(h2.tag, /Ani pensiun duluan/);
-  // Waktu habis.
+  assert.equal(shareData(r2, date).ranking[0].p, 0);
+  assert.match(endHeadline(r2).title, /Ani menang/);
+  // 4 pemain, 3 finis: kalimat menyebut juara 2 dan 3.
+  const four = game({ settings: { generations: 1 }, players: [{ pos: 98, name: 'Ani' }, { pos: 100, name: 'Budi' },
+    { pos: 100, name: 'Cici' }, { pos: 5, name: 'Dodi' }], finishers: [2, 1] });
+  const r3 = apply(four, { type: 'ROLL', p: 0 }, seqRand([1, 99])).state;
+  assert.ok(r3.over);
+  assert.deepEqual(shareData(r3, date).ranking.map(x => x.p), [2, 1, 0, 3]);
+  assert.match(endHeadline(r3).title, /Cici menang/);
+  assert.match(endHeadline(r3).tag, /Juara 2 Budi, juara 3 Ani/);
+  // Waktu habis tanpa yang finis.
   const t = apply(game(), { type: 'TIME_UP' }, seqRand([])).state;
   assert.equal(endHeadline(t).tag, 'Batas waktu habis, pemenang dari skor.');
+  // Waktu habis setelah ada yang finis: dia tetap juara 1.
+  const t2 = apply(game({ players: [{ pos: 30, coins: 9000 }, { pos: 100, name: 'Budi' }, { pos: 40 }], finishers: [1] }),
+    { type: 'TIME_UP' }, seqRand([])).state;
+  assert.equal(standings(t2).ranking[0].p, 1);
+  assert.match(endHeadline(t2).tag, /Waktu habis/);
 });
