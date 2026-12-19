@@ -21,7 +21,7 @@ const S = {
   key: null, closedKey: null,   // pending yang sedang ditampilkan / yang ditutup penonton
   seat: null, mine: false, stake: null, bet: null, stakes: [],
   vertical: false, rot: 0, deadline: null, timer: null,
-  resultOpen: false, closers: [], ctx: null, spinId: 0,
+  resultOpen: false, closers: [], ctx: null,
   hooks: { send: () => {}, live: () => {}, auto: null },
 };
 
@@ -315,7 +315,10 @@ export function sync(view, me, { timerMs } = {}) {
   const pend = view && !view.over ? view.pending : null;
   const key = pkey(pend);
   if (!key) {
-    if (S.mode === 'bet' || S.mode === 'wait') { S.mode = null; if (!S.resultOpen) S.root?.classList.add('hidden'); }
+    const waitingOk = pend?.kind === 'ack' && pend.p === S.seat;
+    if (S.mode === 'bet' || S.mode === 'wait' || (S.mode === 'spin' && !S.mine && !waitingOk)) {
+      S.mode = null; if (!S.resultOpen) S.root?.classList.add('hidden');
+    }
     S.key = null;
     return;
   }
@@ -379,10 +382,8 @@ export async function spin(ev, D, me, factor = 1, instant = false) {
     if (S.hooks.auto) setTimeout(finishResult, 400);
   } else {
     r.querySelector('.cs-btns').innerHTML = '';
-    // Penonton/pemain lain: tutup sendiri setelah sempat membaca hasil (pending sudah pindah ke 'ack', jadi bukan kunci
-    // pending yang dicek, melainkan nomor putaran ini).
-    const id = ++S.spinId;
-    setTimeout(() => { if (S.mode === 'spin' && S.spinId === id && !S.resultOpen) { S.mode = null; S.root.classList.add('hidden'); } }, Math.max(1500, 3500 * factor));
+    // Penonton/pemain lain: hasil tetap terlihat selama giliran menunggu OKE penjudi (pending 'ack' miliknya); sync()
+    // menutupnya begitu giliran pindah. ✕ menutup lebih cepat.
   }
   await new Promise(res => setTimeout(res, Math.max(500, 900 * factor)));
 }

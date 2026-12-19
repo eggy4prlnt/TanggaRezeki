@@ -546,7 +546,7 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
 @keyframes rtw{to{stroke:#F6B51E}}
 .cs-wheel{display:grid;place-items:center}
 .rwheel{width:200px;height:200px;filter:drop-shadow(0 5px 0 var(--ink))}
-.rw-rot{transform-box:view-box;transform-origin:center}
+.rw-rot{transform-box:view-box;transform-origin:0 0}   /* viewBox berpusat di 0,0 */
 .rw-n{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:10px;fill:#fff}
 .rw-ball.spin{animation:ballb .16s ease-in-out infinite alternate}
 @keyframes ballb{to{transform:translateY(7px)}}
