@@ -355,6 +355,11 @@ export function toast(title, msg, kind = '', mine = false, urgent = false) {
   if (!toastBusy) nextToast();
   else if (urgent) toastSkip?.();
 }
+// Kosongkan antrean dan akhiri banner yang sedang tampil (mis. saat layar akhir dibuka: banner lama basi).
+export function clearToasts() {
+  toastQ.length = 0;
+  toastSkip?.();
+}
 async function nextToast() {
   const t = toastQ.shift();
   if (!t) { toastBusy = false; return; }

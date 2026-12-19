@@ -489,6 +489,7 @@ function gameOver() {
   HUD.setTimer(null);
   $('#btnRoll').disabled = true;
   SFX.stopMusic();
+  PLAYER.clearToasts();
   if (dev) console.log(`[game] selesai dalam ${((G.ended - G.started) / 1000).toFixed(1)} s, ronde ${view.round}, modal: ${[...new Set(G.modals)].join(',') || '-'}`);
   const host = sess?.role === 'host';
   END.showEndScreen(view, me, {

@@ -265,7 +265,8 @@ button.stick:disabled{opacity:.5;cursor:default}
 .mbox .row button{white-space:nowrap}
 
 /* ===== Task 13: menu, lobby, layar akhir, overlay jaringan ===== */
-#toasts{z-index:45}
+#toasts{z-index:28}  /* di atas lobby/layar akhir, di bawah dialog, pengaturan, panduan, overlay jaringan */
+body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak menutupi judul pemenang */
 .menu-card{max-height:96vh;overflow:auto}
 #menuMain{gap:12px}
 .avrow,.colrow{display:flex;gap:4px;flex-wrap:wrap}
