@@ -1,4 +1,5 @@
 // host.test.mjs — HostSession lewat transport memori + jam palsu (deterministik, tanpa timer sungguhan).
+// Ruling R42: host tanpa pemain lokal; klien pertama ("Host", kursi 0) adalah pemilik room.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryNet } from '../src/net/transport-memory.js';
@@ -8,10 +9,8 @@ import { VERSION } from '../src/config.js';
 import { viewFor } from '../src/core/view.js';
 import { chooseAction } from '../src/core/bot.js';
 import { makeRand } from '../sim/rng.mjs';
-import { fakeClock, memStorage } from './net-helpers.mjs';
+import { fakeClock } from './net-helpers.mjs';
 import { createHash } from 'node:crypto';
-
-const KEY = 'tr.host.v1';
 
 function client(net, { pong = true } = {}) {
   const conn = net.connect();
@@ -30,14 +29,16 @@ function client(net, { pong = true } = {}) {
 }
 
 function setup({ settings, botDelayMs = 0, seed = 1, names = [], bots = 0 } = {}) {
-  const net = createMemoryNet(), clock = fakeClock(), storage = memStorage(), rand = makeRand(seed);
-  const host = new HostSession({ transport: net.hostTransport, storage, clock, rand, botDelayMs,
-    hostPlayer: { name: 'Host', avatar: '😎' }, code: 'ABCDEF' });
+  const net = createMemoryNet(), clock = fakeClock(), rand = makeRand(seed);
+  const host = new HostSession({ transport: net.hostTransport, clock, rand, botDelayMs, code: 'ABCDEF' });
+  const owner = client(net);
+  owner.hello({ name: 'Host', avatar: '😎' });
   if (settings) host.setSettings(settings);
   const clients = names.map(name => { const c = client(net); c.hello({ name }); return c; });
   for (let i = 0; i < bots; i++) host.addBot();
-  const env = { net, clock, storage, rand, host, clients, trand: makeRand(seed + 1000), events: [] };
+  const env = { net, clock, rand, host, owner, clients, trand: makeRand(seed + 1000), events: [], saves: 0 };
   host.on('state', m => env.events.push(...m.events));
+  host.on('save', () => env.saves++);
   return env;
 }
 
@@ -46,7 +47,7 @@ function hostPlay(env) {
   for (let n = 0; n < 50; n++) {
     const s = env.host.state;
     if (s.over || s.pending.p !== 0) return;
-    env.host.localIntent(chooseAction(s, 0, env.trand));
+    env.owner.intent(chooseAction(s, 0, env.trand));
   }
 }
 
@@ -122,9 +123,11 @@ test('lobby: bots, settings, removeSeat, kick broadcast LOBBY', () => {
   assert.deepEqual(budi.last(MSG.LOBBY).seats.map(s => s.name), ['Host', 'Budi']);
   budi.conn.send({ type: MSG.READY, ready: true });
   assert.equal(budi.last(MSG.LOBBY).seats[1].ready, true);
-  const saved = env.storage.get(KEY);
+  assert.equal(budi.last(MSG.LOBBY).seats[0].host, true, 'first human is the owner');
+  const saved = env.host.snapshot();
   assert.equal(saved.state, null);
   assert.deepEqual(saved.seats.map(s => s.name), ['Host', 'Budi']);
+  assert.ok(env.saves > 0, 'lobby changes ask the server to save');
 });
 
 test('start broadcasts filtered state', () => {
@@ -137,7 +140,7 @@ test('start broadcasts filtered state', () => {
     const m = c.last(MSG.STATE);
     assert.ok(m, 'STATE received');
     assert.deepEqual(m.state, viewFor(s, c.seat));
-    assert.equal(m.hostGen, 0);
+    assert.equal(m.hostSeat, 0);
     assert.ok(Array.isArray(m.events));
     for (let i = 0; i < 4; i++) if (i !== c.seat) assert.deepEqual(m.state.players[i].cards, { count: s.players[i].cards.length });
   }
@@ -177,9 +180,6 @@ test('synchronous replies from a client keep STATE seq monotonic for everyone', 
     assert.ok(seqs.length > 5);
     for (let i = 1; i < seqs.length; i++) assert.ok(seqs[i] > seqs[i - 1], `seq ${seqs[i - 1]} → ${seqs[i]}`);
     assert.deepEqual(c.last(MSG.STATE).state, viewFor(env.host.state, c.seat));
-    const backups = c.all(MSG.BACKUP);
-    const saved = env.storage.get(KEY); // null bila game sudah selesai
-    if (backups.length && saved) assert.equal(backups.at(-1).snapshot.seq, saved.seq);
   }
 });
 
@@ -209,7 +209,7 @@ test('intent from wrong seat ignored', () => {
   ani.conn.send({ type: 'NGACO' });
   assert.equal(ani.all(MSG.STATE).length, n);
   assert.deepEqual(env.host.state, before);
-  env.host.localIntent({ type: 'ROLL', p: 1 });  // kursi host dipaksa, ROLL tetap sah
+  env.owner.intent({ type: 'ROLL', p: 1 });  // kursi host dipaksa, ROLL tetap sah
   assert.equal(ani.all(MSG.STATE).length, n + 1);
 });
 
@@ -294,7 +294,7 @@ test('disconnected defender resolves by timeout', () => {
   const s = env.host.state; // kartu diatur langsung (white-box)
   s.players[0].cards = ['TILANG'];
   s.players[1].cards = ['ORDAL'];
-  env.host.localIntent({ type: 'PLAY_CARD', p: 0, card: 'TILANG', target: 1 });
+  env.owner.intent({ type: 'PLAY_CARD', p: 0, card: 'TILANG', target: 1 });
   assert.equal(env.host.state.pending.kind, 'defend');
   ani.conn.close();
   env.clock.advance(7_999);
@@ -305,7 +305,7 @@ test('disconnected defender resolves by timeout', () => {
   assert.deepEqual(env.host.state.players[1].cards, ['ORDAL'], 'no defense was used');
   assert.equal(env.host.state.players[1].skip, 1);
   assert.deepEqual([env.host.state.pending.kind, env.host.state.pending.p], ['turn', 0], 'attacker turn continues');
-  env.host.localIntent({ type: 'ROLL', p: 0 });
+  env.owner.intent({ type: 'ROLL', p: 0 });
   assert.ok(env.events.some(e => e.type === 'skip' && e.p === 1));
 });
 
@@ -328,28 +328,25 @@ test('reconnect with token keeps seat', () => {
   assert.ok(env.events.some(e => e.type === 'dice' && e.p === 1));
 });
 
-test('saves after every action', () => {
+test('saves after every action; snapshot round-trips', () => {
   const env = setup({ names: ['Ani'], bots: 1 });
   env.host.start();
   for (let i = 0; i < 12; i++) {
-    const saved = env.storage.get(KEY);
-    for (const k of ['code', 'savedAt', 'state', 'seats', 'tokens', 'settings', 'elapsedMs', 'hostGen', 'succession', 'seq'])
-      assert.ok(k in saved, k);
-    assert.equal(saved.code, 'ABCDEF');
-    assert.equal(saved.hostGen, 0);
-    assert.equal(saved.savedAt, env.clock.now());
-    assert.deepEqual(saved.state, env.host.state);
-    assert.equal(saved.elapsedMs, env.host.state.elapsedMs);
+    const before = env.saves;
     const s = env.host.state;
     if (s.over) break;
-    if (s.pending.p === 0) env.host.localIntent(chooseAction(s, 0, env.trand));
+    if (s.pending.p === 0) env.owner.intent(chooseAction(s, 0, env.trand));
     else if (s.pending.p === 1) env.clients[0].intent(chooseAction(s, 1, env.trand));
-    else env.clock.advance(0);
+    else { env.clock.advance(0); continue; }
+    assert.ok(env.saves > before, 'save requested after an action');
+    const saved = env.host.snapshot();
+    for (const k of ['code', 'savedAt', 'state', 'seats', 'settings', 'hostSeat', 'seq', 'passHash']) assert.ok(k in saved, k);
+    assert.equal(saved.code, 'ABCDEF');
+    assert.deepEqual(saved.state, env.host.state);
   }
-  assert.ok(env.storage.get(KEY).state.elapsedMs >= 0);
 });
 
-test('restore re-issues pending decision', () => {
+test('restore (server restart) re-issues the pending decision; players come back with their tokens', () => {
   const env = setup({ settings: { size: 100, rezeki: 'banyak', property: true, turnSec: 30 }, names: ['Ani'], seed: 5 });
   const [ani] = env.clients;
   env.host.start();
@@ -362,17 +359,16 @@ test('restore re-issues pending decision', () => {
     else env.clock.advance(1);
   }
   assert.equal(s.pending.kind, 'buy_prop');
-  const snap = env.storage.get(KEY);
-  assert.deepEqual(snap.state.pending, s.pending);
-
-  env.host.dispose();       // tab host tertutup
+  const snap = JSON.parse(JSON.stringify(env.host.snapshot()));   // lewat SQLite sebagai JSON
+  env.host.dispose();       // server dimatikan
   env.net.dropAll();
   env.clock.advance(5_000);
-  const host2 = HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(77), botDelayMs: 0 });
-  assert.ok(host2);
+  const host2 = new HostSession({ transport: env.net.hostTransport, clock: env.clock, rand: makeRand(77), botDelayMs: 0, snapshot: snap });
   assert.deepEqual(host2.state, snap.state);
   const evs = [];
   host2.on('state', m => evs.push(...m.events));
+  env.clock.advance(60_000);
+  assert.deepEqual(host2.state.pending, snap.state.pending, 'paused while nobody is connected');
 
   const again = client(env.net);
   again.hello({ name: 'Ani', token: ani.token });
@@ -380,6 +376,10 @@ test('restore re-issues pending decision', () => {
   const m = again.last(MSG.STATE);
   assert.deepEqual(m.state.pending, snap.state.pending);
   assert.ok(m.seq > snap.seq, 'seq continues after restore');
+  const own = client(env.net);
+  own.hello({ name: 'Host', token: env.owner.token });
+  assert.equal(own.last(MSG.WELCOME).seat, 0, 'owner back in seat 0');
+  assert.equal(own.last(MSG.STATE).hostSeat, 0, 'still the owner');
   env.clock.advance(29_000);
   assert.deepEqual(host2.state.pending, snap.state.pending, 'timer restarted (full turnSec)');
   const tile = snap.state.pending.tile;
@@ -387,39 +387,9 @@ test('restore re-issues pending decision', () => {
   again.intent({ type: 'DECIDE', p: 1, yes: true });
   assert.equal(evs.filter(e => e.type === 'buy' && e.what === 'prop').length, 1);
   assert.equal(host2.state.owners[tile], 1);
-});
-
-test('backup snapshots', () => {
-  const env = setup({ names: ['Ani', 'Budi', 'Cici'], bots: 1 });
-  const [ani, budi, cici] = env.clients;
-  env.host.start();
-  assert.deepEqual(ani.last(MSG.STATE).succession, [1, 2]);
-  const counts = () => env.clients.map(c => c.all(MSG.BACKUP).length);
-  const c0 = counts();
-  assert.ok(c0[0] >= 1 && c0[1] >= 1 && c0[2] === 0);
-  env.host.localIntent({ type: 'ROLL', p: 0 });
-  const c1 = counts();
-  assert.equal(c1[0], c0[0] + 1);
-  assert.equal(c1[1], c0[1] + 1);
-  assert.equal(c1[2], 0);
-  assert.deepEqual(ani.last(MSG.BACKUP).snapshot, env.host.backupSnapshot(env.storage.get(KEY)), 'BACKUP = saved snapshot minus secrets');
-  assert.ok(!cici.msgs.some(m => JSON.stringify(m).includes('"tokens"')));
-  ani.conn.close();
-  assert.deepEqual(cici.last(MSG.STATE).succession, [2, 3]);
-  assert.ok(cici.all(MSG.BACKUP).length >= 1, 'promoted backup gets a snapshot');
-  assert.deepEqual(cici.last(MSG.BACKUP).snapshot.state, env.host.state);
-  assert.equal(budi.last(MSG.STATE).succession.length, 2);
-});
-
-test('restore refuses stale save', () => {
-  const env = setup({ names: ['Ani'] });
-  env.host.start();
-  env.host.dispose();
-  env.clock.advance(120_001);
-  const r = HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(2) });
-  assert.equal(r, null);
-  assert.equal(env.storage.get(KEY), null);
-  assert.equal(HostSession.restore({ transport: env.net.hostTransport, storage: env.storage, clock: env.clock, rand: makeRand(2) }), null);
+  const bad = client(env.net);
+  bad.hello({ name: 'Ani', token: 'PALSU' });
+  assert.equal(bad.last(MSG.REJECT).reason, 'sudah_mulai');
 });
 
 test('time limit', () => {
@@ -453,17 +423,19 @@ test('ping drop', () => {
   assert.equal(env.host.state.players[1].autopilot, true);
 });
 
-test('host dispose stops timers; close ends the room', () => {
+test('close ends the room for everyone and stops timers', () => {
   const env = setup({ names: ['Ani'] });
   const [ani] = env.clients;
   const ends = [];
   env.host.on('end', e => ends.push(e));
   env.host.start();
-  env.host.close('host_pergi');
-  assert.equal(ani.last(MSG.END).reason, 'host_pergi');
+  const closed = [];
+  env.host.on('closed', e => closed.push(e));
+  env.host.close('room_ditutup');
+  assert.equal(ani.last(MSG.END).reason, 'room_ditutup');
   assert.equal(ani.closed, true);
-  assert.equal(env.storage.get(KEY), null);
-  assert.equal(ends.length, 1);
+  assert.deepEqual(closed, [{ reason: 'room_ditutup' }]);
+  assert.equal(ends.length, 0);
   const n = env.events.length;
   env.clock.advance(120_000);
   assert.equal(env.events.length, n);
@@ -503,26 +475,91 @@ test('a new turn of the same human after a flagged intent still gets the full ti
   assert.equal(ani.last(MSG.STATE).timerMs, 10_000);
 });
 
-test('R22: BACKUP carries SHA-256 token hashes only — no raw session token, no room password', () => {
-  const net = createMemoryNet(), clock = fakeClock(), storage = memStorage();
-  const host = new HostSession({ transport: net.hostTransport, storage, clock, rand: makeRand(4), botDelayMs: 0,
-    hostPlayer: { name: 'Host', avatar: '😎' }, code: 'ABCDEF' });
+test('R22/R36: snapshot (SQLite) carries SHA-256 token and password hashes only', () => {
+  const net = createMemoryNet(), clock = fakeClock();
+  const host = new HostSession({ transport: net.hostTransport, clock, rand: makeRand(4), botDelayMs: 0, code: 'ABCDEF' });
+  const own = client(net);
+  own.hello({ name: 'Host' });
   host.setSettings({ password: 'rahasia-rt05' });
   const cs = ['Ani', 'Budi', 'Cici'].map(name => { const c = client(net); c.hello({ name, password: 'rahasia-rt05' }); return c; });
   host.start();
-  host.localIntent({ type: 'ROLL', p: 0 });
-  const tokens = [host.seats[0].token, ...cs.map(c => c.token)];
+  own.intent({ type: 'ROLL', p: 0 });
+  const tokens = [own.token, ...cs.map(c => c.token)];
   assert.ok(tokens.every(t => typeof t === 'string' && t.length >= 8));
-  const backups = cs.flatMap(c => c.all(MSG.BACKUP));
-  assert.ok(backups.length >= 2);
-  for (const b of backups) {
-    const json = JSON.stringify(b);
-    for (const t of tokens) assert.ok(!json.includes(t), 'no raw token in BACKUP');
-    assert.ok(!json.includes('rahasia-rt05'), 'no room password in BACKUP');
-    assert.equal(b.snapshot.tokens, undefined);
-    assert.deepEqual(b.snapshot.tokenHashes, tokens.map(t => createHash('sha256').update(t).digest('hex')));
-  }
-  // Simpanan lokal host tetap utuh untuk refresh.
-  assert.deepEqual(storage.get(KEY).tokens, tokens);
-  assert.equal(storage.get(KEY).settings.password, 'rahasia-rt05');
+  const json = JSON.stringify(host.snapshot());
+  for (const t of tokens) assert.ok(!json.includes(t), 'no raw token in the snapshot');
+  assert.ok(!json.includes('rahasia-rt05'), 'no room password in the snapshot');
+  assert.deepEqual(host.snapshot().seats.map(s => s.tokenHash), tokens.map(t => createHash('sha256').update(t).digest('hex')));
+  for (const c of [own, ...cs]) assert.ok(!JSON.stringify(c.msgs).includes('rahasia-rt05'), 'password never sent to clients');
+});
+
+test('owner ops: only the owner seat may change the room; errors come back as NOTICE', () => {
+  const env = setup({ names: ['Ani'] });
+  const [ani] = env.clients;
+  ani.conn.send({ type: MSG.OWNER, op: 'add_bot' });
+  ani.conn.send({ type: MSG.OWNER, op: 'settings', patch: { size: 200 } });
+  assert.equal(env.host.seats.length, 2, 'non-owner ignored');
+  assert.equal(env.host.settings.size, 100);
+  env.owner.conn.send({ type: MSG.OWNER, op: 'settings', patch: { size: 200, junk: 1, seats: 3 } });
+  assert.equal(env.host.settings.size, 200);
+  assert.equal(env.host.settings.junk, undefined, 'unknown keys dropped');
+  env.owner.conn.send({ type: MSG.OWNER, op: 'add_bot' });
+  env.owner.conn.send({ type: MSG.OWNER, op: 'remove', seat: 'x' });
+  env.owner.conn.send({ type: MSG.OWNER, op: 'remove', seat: 0 });
+  assert.equal(env.host.seats.length, 3, 'bad seat / own seat ignored');
+  env.owner.conn.send({ type: MSG.OWNER, op: 'remove', seat: 2 });
+  assert.equal(env.host.seats.length, 2);
+  env.owner.conn.send({ type: MSG.OWNER, op: 'start' });
+  assert.ok(env.host.state, 'owner started the game');
+  env.owner.conn.send({ type: MSG.OWNER, op: 'start' });
+  assert.equal(env.owner.last(MSG.NOTICE).text, 'Game sudah mulai');
+  env.owner.conn.send({ type: MSG.OWNER, op: 'nuke' });
+});
+
+test('ownership passes on LEAVE (lobby and game) and after a long disconnect', () => {
+  const env = setup({ names: ['Ani', 'Budi'], bots: 1 });
+  const [ani, budi] = env.clients;
+  env.owner.conn.send({ type: MSG.LEAVE });
+  let lobby = budi.last(MSG.LOBBY);
+  assert.deepEqual(lobby.seats.map(s => s.name), ['Ani', 'Budi', 'Bot 1'], 'owner seat removed in the lobby');
+  assert.equal(lobby.seats[0].host, true, 'Ani (next by join order) is the owner');
+  assert.equal(ani.last(MSG.WELCOME).seat, 0);
+  ani.conn.send({ type: MSG.OWNER, op: 'start' });
+  assert.ok(env.host.state);
+  // Di tengah game: pemilik putus 30 detik → Budi pemiliknya.
+  ani.pong = false;
+  ani.conn.close();
+  env.clock.advance(29_000);
+  assert.equal(env.host.hostSeat, 0);
+  env.clock.advance(2_000);
+  assert.equal(env.host.hostSeat, 1);
+  assert.equal(budi.last(MSG.STATE).hostSeat, 1);
+  // Budi keluar: Ani hanya putus (bisa kembali) → room tetap ada; Ani kembali = pemilik lagi.
+  const closed = [];
+  env.host.on('closed', e => closed.push(e));
+  budi.conn.send({ type: MSG.LEAVE });
+  assert.deepEqual(closed, []);
+  const back = client(env.net);
+  back.hello({ name: 'Ani', token: ani.token });
+  assert.equal(env.host.hostSeat, 0, 'returning human takes over from a departed owner');
+  // Ani juga keluar: tidak ada manusia tersisa → room ditutup.
+  back.conn.send({ type: MSG.LEAVE });
+  assert.deepEqual(closed, [{ reason: 'kosong' }]);
+});
+
+test('SEEN acks: timers start after every acking client finished animating (capped)', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani'], bots: 1, botDelayMs: 100 });
+  const [ani] = env.clients;
+  env.host.start();
+  ani.conn.send({ type: MSG.SEEN, seq: 0 });    // Ani mengirim SEEN mulai sekarang
+  untilPendingOf(env, 2);
+  const n = env.events.length, seq = env.host.seq;
+  env.clock.advance(5_000);
+  assert.equal(env.events.length, n, 'bot waits for Ani to finish animating');
+  ani.conn.send({ type: MSG.SEEN, seq });
+  env.clock.advance(100);
+  assert.ok(env.events.length > n, 'bot acted right after SEEN');
+  const seq2 = env.host.seq;
+  run(env, 30_000);
+  assert.ok(env.host.seq > seq2, 'cap: the game goes on without SEEN');
 });

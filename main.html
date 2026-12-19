@@ -161,7 +161,7 @@
   <!-- ===== Modal ===== -->
   <div id="modal" class="hidden" role="dialog" aria-modal="true"><div class="mbox stick" id="mbox"></div></div>
 
-  <!-- ===== Overlay jaringan (host menyambung ulang, pindah host, game berakhir) ===== -->
+  <!-- ===== Overlay jaringan (membuat/mencari room, menyambung ulang ke server, game berakhir) ===== -->
   <section id="netOverlay" class="screen hidden" role="alertdialog" aria-live="assertive" aria-labelledby="netTitle">
     <div class="menu-card stick net-card">
       <div class="spin" id="netSpin" aria-hidden="true"><i></i><i></i></div>
@@ -171,7 +171,6 @@
     </div>
   </section>
 
-  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="module" src="src/ui/app.js"></script>
 </body>
 </html>

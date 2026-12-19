@@ -1,7 +1,7 @@
 // lobby.js — layar lobby: kode room + salin link, daftar kursi (host: tambah/hapus bot, keluarkan pemain), panel
 // Pengaturan Room §7 dengan 3 preset, catatan dari normalize, obrolan, tombol Siap (pemain) / Mulai (host).
 // Pemain non-host melihat pengaturan tanpa bisa mengubah. Password tidak pernah ditampilkan ke klien (hasPassword).
-// Isi dibaca dari pesan LOBBY; perubahan dikirim lewat handler dari app.js (host: HostSession.setSettings dsb.).
+// Isi dibaca dari pesan LOBBY; perubahan dikirim lewat handler dari app.js (pemilik room: perintah OWNER ke server).
 import { PRESETS } from '../core/settings.js';
 import { presetOf } from './sharecard.js';
 import { esc } from './describe.js';
@@ -48,7 +48,7 @@ export function initLobby(handlers) {
     b.onclick = () => {
       if (!cur?.isHost) return;
       const s = cur.lobby.settings;
-      H.onSettings?.({ ...PRESETS[b.dataset.p], seats: s.seats, password: cur.password ?? '' });
+      H.onSettings?.({ ...PRESETS[b.dataset.p], seats: s.seats });   // password tidak ikut berubah
     };
   });
 }
@@ -125,7 +125,7 @@ function render() {
         ? `<button type="button" class="stick sm" id="lbSeatMinus" aria-label="Kurangi kursi" ${s.seats <= Math.max(2, seats.length) ? 'disabled' : ''}>−</button>` : ''}
         <b>${s.seats}</b>${isHost ? `<button type="button" class="stick sm" id="lbSeatPlus" aria-label="Tambah kursi" ${s.seats >= 10 ? 'disabled' : ''}>+</button>` : ''}</div></div>`
     + `<div class="row2"><span>Password</span>${isHost
-        ? `<input id="lbPass" maxlength="20" placeholder="Kosong = tanpa password" value="${esc(cur.password ?? '')}" aria-label="Password room">`
+        ? `<input id="lbPass" maxlength="20" placeholder="${lobby.hasPassword && !cur.password ? '🔒 Terpasang (isi untuk ganti)' : 'Kosong = tanpa password'}" value="${esc(cur.password ?? '')}" aria-label="Password room">`
         : `<b class="pw">${lobby.hasPassword ? '🔒 Pakai password' : '🔓 Tanpa password'}</b>`}</div>`;
   if (isHost) {
     set.querySelectorAll('.seg button').forEach(b => {

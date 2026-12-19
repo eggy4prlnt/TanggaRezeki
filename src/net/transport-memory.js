@@ -30,16 +30,12 @@ function wrap(me, shared) {
 
 const DEFAULT_ID = Symbol('default');
 
-// Satu "server signaling" memori dengan banyak ID peer (seperti PeerJS: satu ID = satu host, mis. satu per hostGen).
-// - `hostTransport` + `connect()` tanpa ID: ID bawaan; `onConnection` pendaftar terakhir yang menang (host yang
-//   dipulihkan memakai transport yang sama — perilaku Task 9/10).
+// Jaringan memori dengan banyak ID pendengar (mode lawan bot memakai satu ID; tes memakai beberapa).
+// - `hostTransport` + `connect()` tanpa ID: ID bawaan; `onConnection` pendaftar terakhir yang menang.
 // - `listen(id)` → { id, onConnection(cb), onClosing(cb), destroy() }; ID yang masih dipakai → Error 'unavailable-id'.
-//   `destroy()` = tab ditutup: panggil onClosing (seperti pagehide), lepas ID, lalu putus koneksinya.
 // - `connect(id)` → Conn sisi klien; ID tanpa pendengar → Error 'peer-unavailable'.
-// - `dropAll()` memutus semua koneksi (host crash). `ids()` = ID yang sedang didengarkan.
-// - `setReachable(id, false)`: pemilik ID kehilangan jaringan tapi ID-nya tetap terdaftar (server PeerJS belum tahu):
-//   koneksi lama diam (pesan hilang tanpa close), koneksi baru gagal dengan type 'timeout'. `true` = bisa dihubungi
-//   lagi (koneksi lama tetap mati, seperti ICE yang sudah gagal).
+// - `dropAll()` memutus semua koneksi (server mati). `ids()` = ID yang sedang didengarkan.
+// - `setReachable(id, false)`: koneksi lama diam (pesan hilang tanpa close), koneksi baru gagal 'timeout'.
 export function createMemoryNet() {
   const listeners = new Map();   // id → { cb, live: Set<shared> }
   const live = new Set();

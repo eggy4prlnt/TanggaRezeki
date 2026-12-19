@@ -1,46 +1,44 @@
 // protocol.js — nama pesan jaringan dan kode room. Semua pesan berupa objek JSON { type, ...data }.
 //
-// Klien → host: HELLO{version,name,avatar,color?,token?,password?,hostGen?}, INTENT{action}, READY{ready}, CHAT{text},
-//               REACT{emoji}, PONG.
-// Host → klien: WELCOME{seat,token,code,hostGen} (dikirim ulang bila nomor kursi bergeser di lobby),
-//               REJECT{reason}, LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostGen,hostSeat,succession,timerMs,online},
-//               BACKUP{snapshot} (hanya ke 2 cadangan), CHAT{seat,text}, REACT{seat,emoji}, PING, END{reason},
-//               MOVED{hostGen} (host mundur karena ada host dengan hostGen lebih tinggi; klien pindah ke sana).
-// HELLO.hostGen = hostGen tertinggi yang diketahui pengirim; host dengan hostGen lebih rendah langsung mundur (Task 10b).
-import { PEER_PREFIX } from '../config.js';
-
+// Klien → server/host: CREATE{version,name,avatar,color?} (hanya ke server: buat room baru lalu duduk sebagai pemilik),
+//               HELLO{version,code,name,avatar,color?,token?,password?}, INTENT{action}, READY{ready}, CHAT{text},
+//               REACT{emoji}, SEEN{seq} (animasi STATE seq selesai), OWNER{op,...} (pemilik room saja), LEAVE, PONG.
+// Host → klien: WELCOME{seat,token,code} (dikirim ulang bila nomor kursi bergeser di lobby), REJECT{reason},
+//               LOBBY{seats,settings,hasPassword,notes}, STATE{seq,state,events,hostSeat,timerMs,online},
+//               CHAT{seat,text}, REACT{seat,emoji}, NOTICE{text} (perintah pemilik gagal), PING, END{reason}.
+// hostSeat / seats[i].host = kursi pemilik room (ditampilkan "👑 Host").
 export const MSG = Object.freeze({
-  HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
-  WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', BACKUP: 'BACKUP', PING: 'PING', END: 'END',
-  MOVED: 'MOVED',
+  CREATE: 'CREATE', HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
+  SEEN: 'SEEN', OWNER: 'OWNER', LEAVE: 'LEAVE',
+  WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', NOTICE: 'NOTICE', PING: 'PING', END: 'END',
 });
 
 export const REJECT = Object.freeze({
   FULL: 'penuh', NAME_TAKEN: 'nama_dipakai', BAD_PASSWORD: 'password_salah', VERSION: 'versi_beda', STARTED: 'sudah_mulai',
+  NOT_FOUND: 'room_tidak_ada', BUSY: 'server_penuh', BAD: 'pesan_salah',
 });
 
 // Aksi yang boleh dikirim pemain lewat INTENT (TIMEOUT dan TIME_UP hanya dibuat host).
 export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE']);
 
+// Perintah OWNER: settings{patch}, add_bot, remove{seat}, kick{seat}, start, again (Main Lagi).
+export const OWNER_OPS = Object.freeze(['settings', 'add_bot', 'remove', 'kick', 'start', 'again']);
+
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // tanpa I, O, 0, 1
 
-// Simpanan token kursi per room di browser ini (klien biasa, dan host untuk kursinya sendiri — spec §6.6).
+// Simpanan token kursi per room di browser ini (spec §6.6).
 export const clientKey = code => 'tr.client.v1.' + code;
 
+// 6 karakter dari 32 huruf = 2^30 kemungkinan; server juga membatasi laju pesan, jadi menebak kode tidak praktis.
 export function newRoomCode(rand) {
   let s = '';
   for (let i = 0; i < 6; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
   return s;
 }
 
-// Token sesi pemain (disimpan klien untuk kembali ke kursinya).
+// Token sesi pemain (disimpan klien untuk kembali ke kursinya). 24 karakter = 120 bit.
 export function newToken(rand) {
   let s = '';
   for (let i = 0; i < 24; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
   return s;
-}
-
-// ID peer host di PeerJS: PEER_PREFIX + kode + '-' + hostGen (hostGen naik 1 tiap pindah host).
-export function hostPeerId(code, hostGen = 0) {
-  return PEER_PREFIX + code + '-' + hostGen;
 }
