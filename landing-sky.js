@@ -55,7 +55,7 @@ export function startSky() {
       parts.push(g);
     }
     // Bagian bawah rata: tekan verteks di bawah 0.
-    const geo = mergeGeometries(parts.map(g => g.toNonIndexed()));
+    const geo = mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)));
     const pos = geo.attributes.position, col = [];
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < pos.count; i++) { const y = Math.max(pos.getY(i), -0.05); pos.setY(i, y); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
