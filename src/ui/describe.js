@@ -147,7 +147,7 @@ function describeEffect(ev, ctx, nm, name) {
 
 
 // Ringkasan satu pemain untuk daftar pemain di HUD. `online` (dari STATE) boleh tidak ada.
-// Hasil: { phase, cards, flags: [{icon,label}], coins|null, debt|null, reqs: [{icon,label,ok}], gen|null }
+// Hasil: { phase, cards, flags: [{icon,label}], coins|null, debt|null, reqs: [{key,icon,label,ok,have?,need?}], gen|null }
 export function playerInfo(state, i, online) {
   const pl = state.players[i], s = state.settings, board = boardOf(state);
   const cards = Array.isArray(pl.cards) ? pl.cards.length : pl.cards?.count ?? 0;
@@ -158,10 +158,11 @@ export function playerInfo(state, i, online) {
   if (online && online[i] === false) flags.push({ icon: '📴', label: 'putus' });
   const reqs = [];
   if (s.retire && s.retire !== 'mati') {
-    reqs.push({ icon: '💍', label: 'nikah', ok: !!pl.married });
+    reqs.push({ key: 'nikah', icon: '💍', label: 'nikah', ok: !!pl.married });
     if (s.retire === 'lengkap') {
-      reqs.push({ icon: '🏠', label: 'rumah', ok: !!pl.house });
-      reqs.push({ icon: '💰', label: `tabungan ≥ ${BAL.savingsMin}`, ok: pl.coins >= BAL.savingsMin });
+      reqs.push({ key: 'rumah', icon: '🏠', label: 'rumah', ok: !!pl.house });
+      reqs.push({ key: 'tabungan', icon: '💰', label: `tabungan ≥ ${BAL.savingsMin}`, ok: pl.coins >= BAL.savingsMin,
+        have: pl.coins, need: BAL.savingsMin });
     }
   }
   return {

@@ -161,3 +161,11 @@ test('runtime: crypto rand is uniform-range and rejects the biased tail; storage
   m.set('k', o); o.y.push(2);
   assert.deepEqual(m.get('k'), { y: [1] }, 'stored as a copy');
 });
+
+test('playerInfo reqs carry keys and tabungan have/need from core BAL (wallet, R28)', () => {
+  const st = game('seumur');
+  st.players[0].coins = BAL.savingsMin - 1;
+  const r = playerInfo(viewFor(st, 0), 0).reqs;
+  assert.deepEqual(r.map(x => x.key), ['nikah', 'rumah', 'tabungan']);
+  assert.deepEqual([r[2].have, r[2].need, r[2].ok], [BAL.savingsMin - 1, BAL.savingsMin, false]);
+});

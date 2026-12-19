@@ -35,7 +35,7 @@ export function renderHud(state, mySeat, extra = {}) {
     d.style.setProperty('--c', p.color);
     const flags = info.flags.map(f => `<span title="${f.label}">${f.icon}</span>`).join('');
     const money = info.coins != null
-      ? `<span class="coin" title="Koin">💰${info.coins}</span>${info.debt != null ? `<span class="debt" title="Utang pinjol">🧾${info.debt}</span>` : ''}` : '';
+      ? `<span class="coin" title="Koin">💰 ${info.coins}</span>${info.debt != null ? `<span class="debt" title="Utang pinjol">🧾${info.debt}</span>` : ''}` : '';
     const reqs = info.reqs.map(r => `<span class="req${r.ok ? ' ok' : ''}" title="${r.label}${r.ok ? ' ✓' : ' (belum)'}">${r.icon}</span>`).join('');
     d.innerHTML = `<div class="av">${esc(p.avatar)}</div>
       <div class="nm"><span class="nmt">${esc(p.name)}${i === mySeat && meTag(p.name) ? ' <em>(kamu)</em>' : ''}</span>
@@ -45,6 +45,7 @@ export function renderHud(state, mySeat, extra = {}) {
     frag.appendChild(d);
   });
   pl.replaceChildren(frag);
+  renderWallet(state, mySeat);
   const cur = state.players[turnP];
   if (cur && !state.over) {
     $('#turnName').textContent = turnP === mySeat ? 'Giliranmu!' : `Giliran ${cur.name}`;
@@ -53,6 +54,43 @@ export function renderHud(state, mySeat, extra = {}) {
   }
   state.players.forEach((p, i) => B.showLabel(i, PREFS.cfg.names && (i === turnP || !p.bot)));
   renderHand();
+}
+
+// ---------- dompet pemain lokal (Ruling R28) ----------
+// Tampil hanya bila Rezeki menyala. Angka dari playerInfo (inti); tidak ada angka aturan di sini.
+const REQ_NAME = { nikah: ['💍', 'Nikah'], rumah: ['🏠', 'Rumah'], tabungan: ['🏦', 'Tabungan'] };
+let walletCoins = null;
+function renderWallet(state, me) {
+  const w = $('#wallet');
+  if (!w) return;
+  const info = me != null && state.players[me] ? playerInfo(state, me, H.online) : null;
+  if (!info || info.coins == null) { w.classList.add('hidden'); walletCoins = null; return; }
+  w.classList.remove('hidden');
+  if (!w.firstChild) {
+    w.innerHTML = `<div class="wtop"><span class="wcoin" title="Koin kamu">💰 <b id="walletN"></b> koin</span>
+      <span class="wdebt" id="walletDebt" title="Utang pinjol: dicicil otomatis tiap beberapa giliran"></span></div>
+      <div class="wreqs" id="walletReqs"></div>`;
+  }
+  const n = $('#walletN');
+  if (walletCoins !== null && info.coins !== walletCoins) {
+    n.classList.remove('up', 'down'); void n.offsetWidth;   // mulai ulang animasi
+    n.classList.add(info.coins > walletCoins ? 'up' : 'down');
+    n.onanimationend = () => n.classList.remove('up', 'down');
+  }
+  walletCoins = info.coins;
+  n.textContent = info.coins;
+  const debt = $('#walletDebt');
+  debt.textContent = info.debt != null ? `🧾 Utang ${info.debt}` : '';
+  debt.hidden = info.debt == null;
+  const reqs = info.reqs.map(r => {
+    const [icon, name] = REQ_NAME[r.key] ?? [r.icon, r.label];
+    const val = r.need != null ? `${r.have}/${r.need}${r.ok ? ' ✓' : ''}` : (r.ok ? '✓' : 'belum');
+    const tip = r.key === 'tabungan' ? `Syarat pensiun: koin minimal ${r.need}` : `Syarat pensiun: ${r.label}${r.ok ? ' (sudah)' : ' (belum)'}`;
+    return `<span class="wreq${r.ok ? ' ok' : ''}" title="${esc(tip)}">${icon} ${name} ${val}</span>`;
+  }).join('');
+  const box = $('#walletReqs');
+  if (box.innerHTML !== reqs) box.innerHTML = reqs;
+  box.hidden = !reqs;
 }
 
 // Warna teks yang terbaca di atas warna pemain (kuning/hijau muda → tinta gelap).

@@ -226,7 +226,8 @@ button.stick:disabled{opacity:.5;cursor:default}
 .pc .ph{overflow:hidden;text-overflow:ellipsis}
 .pc .ph .gen{font-size:11px;color:#fff;background:var(--ink);border-radius:6px;padding:0 5px}
 .pc .eco{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:900;margin-top:1px}
-.pc .coin{color:#8a5a00}
+.pc .coin{color:#6b4500;background:#ffe9a8;border:1.5px solid #d9a521;border-radius:99px;padding:0 7px;font-size:14px;line-height:1.35}
+.pc .debt{font-size:13px}
 .pc .debt{color:#c0263a}
 .pc .reqs{display:flex;gap:1px;margin-left:auto}
 .pc .req{filter:grayscale(1);opacity:.5;font-size:12px}
@@ -384,3 +385,17 @@ button.stick:disabled{opacity:.5;cursor:default}
 .end-card .award{padding:6px 10px}
 .end-card{width:min(760px,95vw)}
 .end-card .rank{max-height:40vh;overflow:auto;padding-right:4px;flex:none}
+
+/* dompet pemain lokal (Ruling R28): di kelompok kontrol bawah, kanan tangan kartu, di atas obrolan */
+.wallet{position:fixed;bottom:142px;right:186px;width:226px;box-sizing:border-box;padding:8px 12px;z-index:5;border-radius:14px;background:#fffaf0}
+.wallet .wtop{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.wallet .wcoin{font-weight:900;font-size:16px;white-space:nowrap}
+.wallet .wcoin b{display:inline-block;font-size:28px;color:#6b4500;min-width:1ch}
+.wallet .wcoin b.up{animation:wup .7s ease-out}
+.wallet .wcoin b.down{animation:wdown .7s ease-out}
+.wallet .wdebt{font-weight:900;font-size:14px;color:#c0263a}
+.wallet .wreqs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.wallet .wreq{font-size:12.5px;font-weight:800;border:1.5px solid #c9cede;border-radius:99px;padding:1px 7px;background:#f2f4fa;color:#5a6080;white-space:nowrap}
+.wallet .wreq.ok{background:#dcf7e9;border-color:#24B988;color:#0f6b4b}
+@keyframes wup{0%{transform:scale(1)}30%{transform:scale(1.35);color:#18a06f}100%{transform:scale(1)}}
+@keyframes wdown{0%{transform:scale(1)}30%{transform:scale(1.35);color:#d1293f}100%{transform:scale(1)}}
