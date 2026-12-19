@@ -6,8 +6,8 @@
 // - Lobby: HELLO → WELCOME/REJECT, LOBBY dikirim tiap ada perubahan, simpanan diperbarui.
 // - Game: tiap aksi sah → apply → _commit: simpan (tr.host.v1), STATE tersaring per kursi, BACKUP ke 2 cadangan,
 //   lalu timer untuk pending berikutnya (bot/autopilot setelah botDelayMs; manusia: turnSec, tangkis 8 detik).
-// - Timer habis → idleTurns+1 (2 berturut-turut → autopilot); pending 'turn' dimainkan bot sampai giliran itu
-//   selesai, keputusan lain diberi TIMEOUT.
+// - Timer habis → idleTurns+1 (2 berturut-turut → autopilot); pending 'turn': dadu dilempar tanpa kartu (sisa giliran
+//   dimainkan bot; autopilot boleh pakai kartu), keputusan lain diberi TIMEOUT.
 // - PING tiap 2 detik; kursi yang diam 20 detik dianggap putus (autopilot saat gilirannya).
 import { VERSION } from '../config.js';
 import { MSG, REJECT, PLAYER_ACTIONS, newRoomCode, newToken, clientKey } from './protocol.js';
@@ -513,13 +513,16 @@ export class HostSession {
   }
 
   _botAct() {
-    const pend = this._state.pending, p = pend.p;
-    if (this._tryApply(chooseAction(this._state, p, this.rand))) return;
+    const pend = this._state.pending, p = pend.p, pl = this._state.players[p];
+    // Timer manusia habis (belum AFK): dadu dilempar, kartu tidak dipakai (spec §5).
+    const rollOnly = pend.kind === 'turn' && this.autoTurn === p && !pl.bot && !pl.autopilot;
+    if (rollOnly && this._tryApply({ type: 'ROLL', p })) return;
+    if (!rollOnly && this._tryApply(chooseAction(this._state, p, this.rand))) return;
     // Pengaman bila bot memilih aksi tidak sah: jangan sampai game macet.
     this._tryApply(pend.kind === 'turn' ? { type: 'ROLL', p } : { type: 'TIMEOUT', p });
   }
 
-  // Timer manusia habis. Pending 'turn' → bot memainkan sisa giliran itu; keputusan lain → TIMEOUT.
+  // Timer manusia habis. Pending 'turn' → dadu dilempar (tanpa kartu), sisa giliran oleh bot; keputusan lain → TIMEOUT.
   _expire() {
     const pend = this._state.pending, p = pend.p, pl = this._state.players[p];
     pl.idleTurns++;

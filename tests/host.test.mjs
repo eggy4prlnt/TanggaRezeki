@@ -229,6 +229,21 @@ test('turn timer', () => {
   assert.ok(env.events.slice(n).some(e => e.type === 'dice' && e.p === 1), 'idle seat rolled');
 });
 
+test('turn timeout only rolls the dice, never plays a Jurus card (spec §5)', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const env = setup({ settings: { turnSec: 10 }, names: ['Ani'], seed });
+    env.host.start();
+    untilPendingOf(env, 1);
+    env.host.state.players[1].cards = ['BEGAL', 'SANTET', 'TILANG']; // white-box: tangan penuh kartu serang
+    const n = env.events.length;
+    env.clock.advance(10_000);
+    const mine = env.events.slice(n);
+    assert.ok(mine.some(e => e.type === 'dice' && e.p === 1), 'idle seat rolled');
+    assert.ok(!mine.some(e => e.type === 'card_play' && e.p === 1), `seed ${seed}: no card played on timeout`);
+    assert.equal(env.host.state.players[1].cards.length >= 3, true, 'hand untouched');
+  }
+});
+
 test('decision timer applies TIMEOUT (buy declined)', () => {
   const env = setup({ settings: { size: 100, rezeki: 'banyak', property: true, turnSec: 15 }, names: ['Ani'], seed: 5 });
   env.host.start();
