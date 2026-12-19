@@ -654,6 +654,9 @@ export class HostSession {
   _expire() {
     const pend = this._state.pending, p = pend.p, pl = this._state.players[p];
     if (pend.kind === 'audit') return this._tryApply({ type: 'TIMEOUT', p });   // bukan gilirannya: tidak dihitung AFK
+    // Ruling R50: meja Kasino dibuka sendiri lewat JUDI (pemainnya baru saja hadir) → tidak main, tidak dihitung AFK;
+    // giliran kembali ke pending 'turn' dengan waktu penuh.
+    if (pend.kind === 'casino') return this._tryApply({ type: 'TIMEOUT', p });
     pl.idleTurns++;
     if (pl.idleTurns >= HOST.afkTurns) pl.autopilot = true;
     if (pend.kind === 'turn') { this.autoTurn = p; this._botAct(); } else this._tryApply({ type: 'TIMEOUT', p });

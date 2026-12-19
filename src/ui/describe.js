@@ -118,6 +118,7 @@ export function describe(ev, ctx) {
       return out(`🏖️ PENSIUN! JUARA ${ev.place}`, `${name} finis ke-${ev.place}.${more}`, 'good',
         `${name} pensiun, finis ke-${ev.place} (skor ${ev.score}).`);
     }
+    case 'gamble': return out(null, `🎰 ${name} buka meja Kasino.`);   // Ruling R50: tombol JUDI
     case 'roulette': {
       const c = { red: 'merah', black: 'hitam', green: 'hijau' }[colorOf(ev.n)];
       const res = ev.win ? `menang +${ev.net} koin` : `kalah ${ev.stake} koin`;

@@ -95,6 +95,7 @@ $('#camFollow').onclick = () => { follow = !follow; B.setFollow(follow); $('#cam
 $('#camLock').onclick = () => { locked = !locked; B.setLocked(locked); $('#camLock').textContent = locked ? '🔒' : '🔓'; $('#camLock').classList.toggle('on', locked); };
 $('#camReset').onclick = () => B.resetCam();
 $('#btnRoll').onclick = () => HUD.onRoll();
+$('#btnJudi').onclick = () => HUD.onJudi();
 document.querySelectorAll('#rx button').forEach(b => { b.onclick = () => sess?.react(b.textContent); });
 $('#chatForm').onsubmit = e => {
   e.preventDefault();
@@ -368,11 +369,10 @@ function leaveGameScreen() {
 const nameOf = i => view?.players[i]?.name ?? `Kursi ${i + 1}`;
 
 function setupBoard(state) {
-  const kasino = !!state.settings.rezeki && state.settings.kasino !== false;   // Ruling R48
-  const key = `${state.size}|${state.settings.property}|${!!state.settings.rezeki}|${kasino}`;
+  const key = `${state.size}|${state.settings.property}|${!!state.settings.rezeki}`;
   if (key !== boardKey) {
     board = boardOf(state);
-    const opts = { props: !!state.settings.property, kpr: !!state.settings.rezeki, kasino };
+    const opts = { props: !!state.settings.property, kpr: !!state.settings.rezeki };
     B.buildBoard(board, opts);
     GL.setBoard(board, opts);
     boardKey = key;
@@ -464,6 +464,7 @@ function gameOver() {
   G.ended = Date.now();
   HUD.setTimer(null);
   $('#btnRoll').disabled = true;
+  $('#btnJudi').hidden = true;
   SFX.stopMusic();
   PLAYER.clearToasts();
   if (dev) console.log(`[game] selesai dalam ${((G.ended - G.started) / 1000).toFixed(1)} s, ronde ${view.round}, modal: ${[...new Set(G.modals)].join(',') || '-'}`);

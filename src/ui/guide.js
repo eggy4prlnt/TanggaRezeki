@@ -52,8 +52,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
         : 'Tumpukan kartu hijau-ungu. Dapat 1 kartu Jurus.') + ' Petak: ' + B.jurus.join(', ') + '.'),
       row('❓', 'Petak Nasib', 'Tanda tanya kuning melayang. Kartu kejadian + lempar dadu. Petak: ' + B.nasib.join(', ') + '.'),
       ...(on.property ? [row('🏪', 'Petak Properti', 'Bertulisan PROPERTI. Bisa dibeli; rumah kecil berwarna pemilik muncul di sudut petak. Petak: ' + B.properties.map(p => p.tile).join(', ') + '.')] : []),
-      ...(on.kasino ? [row('🎰', 'Petak Kasino', `Bertulisan KASINO${on.all ? ' (hanya kalau Rezeki dan Kasino nyala)' : ''}. Mendarat dengan koin minimal ${STAKES[0]} → boleh main rolet sekali. Petak: ` + (B.kasino ?? []).join(', ') + '.')] : []),
-      ...(on.kpr ? [row('🏠', 'Petak KPR', `Bertulisan KPR. Kesempatan beli rumah seharga ${BAL.housePrice} koin. Petak: ` + B.kpr.join(', ') + '.')] : []),
+            ...(on.kpr ? [row('🏠', 'Petak KPR', `Bertulisan KPR. Kesempatan beli rumah seharga ${BAL.housePrice} koin. Petak: ` + B.kpr.join(', ') + '.')] : []),
       ...(on.all || settings.generations > 1 ? [row('👑', 'Tanda generasi', 'Mahkota kecil "G2"/"G3" di atas bidak generasi berikutnya.')] : []),
       row('📱', 'Jebakan Pinjol', 'HP merah melayang, dipasang lewat kartu Sebar Pinjol. Yang mendarat terpental mundur.'),
       row('🎲', 'Dadu', 'Satu dadu (1–6) dilempar di dekat bidak yang jalan.'),
@@ -110,11 +109,11 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     ] }] });
   }
 
-  // ── Kasino (Ruling R48) ──
+  // ── Kasino (Ruling R48; tombol JUDI R50, untung maks R52) ──
   if (on.kasino) {
     const ex = t => `${BET_TYPES[t].pay}:1`;
     tabs.push({ key: 'kasino', label: 'Kasino', sections: [
-      { note: `Rolet Amerika (0, 00, 1–36). Mendarat di petak 🎰 dengan koin ≥ ${STAKES[0]}: boleh pasang satu taruhan ${STAKES.join(' / ')} koin (hanya yang terjangkau), atau tidak main. Semua pemain dan penonton melihat meja, taruhannya, dan roda yang sama. Menang = taruhan kembali + bayaran; kalah = taruhan hilang. 0 dan 00 kalah untuk semua taruhan luar.`, rows: [
+      { note: `Rolet Amerika (0, 00, 1–36). Di giliranmu, sebelum melempar dadu, tekan 🎰 JUDI (di samping LEMPAR DADU; koin minimal ${STAKES[0]}, sekali per giliran): pasang satu taruhan ${STAKES.join(' / ')} koin (hanya yang terjangkau), atau tidak main. Waktu giliran berhenti selama meja terbuka dan penuh lagi sesudah OKE, lalu kamu tetap melempar dadu. Semua pemain dan penonton melihat meja, taruhannya, dan roda yang sama. Menang = taruhan kembali + bayaran; kalah = taruhan hilang. 0 dan 00 kalah untuk semua taruhan luar.`, rows: [
         row('1️⃣', 'Satu angka', `Satu kotak angka (termasuk 0 / 00). Bayar ${ex('n')}.`),
         row('2️⃣', 'Split', `Garis di antara 2 angka bersebelahan. Bayar ${ex('sp')}.`),
         row('3️⃣', 'Street', `Tepi luar satu baris 3 angka (juga 0-1-2, 00-2-3). Bayar ${ex('st')}.`),
@@ -227,9 +226,6 @@ export function tileTip(board, n, opts = {}) {
     lines.push(['🏪', 'Properti: ' + prop.name, owner
       ? `Milik <span style="color:${owner.color}">●</span> ${esc(owner.name)} (harga ${prop.price} koin). Pemain lain yang mendarat bayar sewa ${prop.rent} koin.`
       : `Belum ada pemilik. Harga ${prop.price} koin, sewa ${prop.rent} koin.`]);
-  }
-  if ((opts.kasino ?? on.kasino) && (B.kasino ?? []).includes(n)) {
-    lines.push(['🎰', 'Petak Kasino', `Koin minimal ${STAKES[0]}: boleh main rolet sekali (taruhan ${STAKES.join(' / ')}). Bisa juga lewat.`]);
   }
   if (showKpr && B.kpr.includes(n)) {
     const owners = st ? st.players.filter(p => p.house) : [];

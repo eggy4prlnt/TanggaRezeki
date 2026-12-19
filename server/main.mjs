@@ -18,7 +18,6 @@ import { RoomManager } from './rooms.mjs';
 import { serveStatic } from './static.mjs';
 import { MSG, REJECT } from '../src/net/protocol.js';
 import { VERSION } from '../src/config.js';
-import { getBoard } from '../src/core/boards.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -144,17 +143,14 @@ export async function createServer(opts = {}) {
   }
 
   // Alat uji saja (TR_DEV_HOOKS=1). near_end: semua bidak ke dekat finis supaya game selesai dalam waktu uji.
-  // casino: pemain yang sedang giliran (pending 'turn') seolah mendarat di petak Kasino pertama (koin ≥ 150).
+  // casino: semua pemain punya koin ≥ 150 (tombol JUDI R50 muncul di gilirannya).
   // give {p, card}: tambah kartu Jurus ke tangan kursi p. audit_next {game}: minigame Audit berikutnya.
   function devOp(code, m) {
     const h = rooms.get(code), s = h?.state;
     if (!s || s.over) return;
     if (m.op === 'near_end') s.players.forEach(p => { p.pos = s.size - 3; p.married = true; });
-    else if (m.op === 'casino' && s.pending?.kind === 'turn') {
-      const p = s.pending.p, tile = getBoard(s.size).kasino[0];
-      s.players[p].pos = tile; s.players[p].coins = Math.max(150, s.players[p].coins);
-      s.pending = { kind: 'casino', p, tile, stakes: [25, 50, 100], then: { step: 'senggol', p, depth: 0 } };
-    } else if (m.op === 'give' && s.players[m.p] && typeof m.card === 'string') {
+    else if (m.op === 'casino') s.players.forEach(p => { p.coins = Math.max(150, p.coins); });
+    else if (m.op === 'give' && s.players[m.p] && typeof m.card === 'string') {
       const hand = s.players[m.p].cards;
       if (hand.length >= 3) hand.shift();
       hand.push(m.card);

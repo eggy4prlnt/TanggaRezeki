@@ -24,8 +24,8 @@ export const REJECT = Object.freeze({
 
 // Aksi yang boleh dikirim pemain lewat INTENT (TIMEOUT dan TIME_UP hanya dibuat host).
 // ACK = pemain menutup kartu Jurus/Nasib dari gilirannya sendiri (Ruling R46).
-// BET = taruhan Kasino (R48), ANSWER = jawaban minigame Audit (R49).
-export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE', 'ACK', 'BET', 'ANSWER']);
+// GAMBLE = tombol JUDI sebelum melempar dadu (R50), BET = taruhan Kasino (R48), ANSWER = jawaban minigame Audit (R49).
+export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE', 'ACK', 'GAMBLE', 'BET', 'ANSWER']);
 
 // Perintah OWNER: settings{patch}, add_bot, remove{seat}, kick{seat}, start, again (Main Lagi).
 export const OWNER_OPS = Object.freeze(['settings', 'add_bot', 'remove', 'kick', 'start', 'again']);

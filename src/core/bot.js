@@ -6,6 +6,7 @@ import { validTargets } from './rules/jurus.js';
 import { BAL } from './balance.js';
 import { BETS } from './roulette.js';
 import { botAnswer, gameById } from './audit/index.js';
+import { canGamble } from './rules/casino.js';
 
 // Ambang keputusan (koin sisa minimum setelah membayar, dll.).
 export const BOT = {
@@ -19,8 +20,8 @@ export const BOT = {
   attackPct: 55,     // peluang menyerang (seperti botPlan di preview)
   tukarMinGap: 8,    // Tukar Nasib hanya ke lawan yang ≥ 8 petak di depan
   leaderPct: 70,     // kebanyakan menyerang yang memimpin
-  casinoRich: 50,    // Kasino (R48): main hanya bila koin di atas cadangan ≥ 50 ...
-  casinoPct: 50,     // ... dan peluang 50%
+  casinoRich: 50,    // Kasino (R48/R50): tekan JUDI hanya bila koin di atas cadangan ≥ 50 ...
+  casinoPct: 10,     // ... di ≈10% giliran (sebelum melempar dadu)
   casinoBigPct: 15,  // taruhan 50 (sisanya 25)
 };
 const SIMPLE_BETS = ['red', 'black', 'even', 'odd', 'low', 'high'];
@@ -33,6 +34,7 @@ export function chooseAction(state, p, rand) {
   const me = state.players[p];
   switch (pend.kind) {
     case 'turn': {
+      if (wantsGamble(state, p, rand)) return { type: 'GAMBLE', p };
       const plan = pend.cardUsed ? null : planCard(state, p, rand);
       return plan ? { type: 'PLAY_CARD', p, ...plan } : { type: 'ROLL', p };
     }
@@ -65,12 +67,19 @@ export function chooseAction(state, p, rand) {
 
 const decide = (p, yes) => ({ type: 'DECIDE', p, yes });
 
-// Kasino (Ruling R48): bot kadang main saat kaya, kebanyakan 25 koin, taruhan sederhana. Autopilot manusia tidak berjudi
-// dengan koin pemiliknya (= tidak main, sama seperti waktu habis).
+// Kasino (Ruling R50): bot menekan JUDI sebelum melempar dadu di ≈10% giliran saat koin cadangannya ≥ 50, sekali per
+// giliran. Autopilot / kursi manusia yang putus tidak pernah berjudi dengan koin pemiliknya.
+function wantsGamble(state, p, rand) {
+  const me = state.players[p];
+  if (!me.bot || state.pending.cardUsed || !canGamble(state, p) || me.coins - reserve(state, p) < BOT.casinoRich) return false;
+  return rand(100) < BOT.casinoPct;
+}
+
+// Di meja: bot bertaruh, kebanyakan 25 koin dengan taruhan sederhana. Manusia (autopilot) = tidak main.
 function planBet(state, p, rand) {
   const me = state.players[p], pend = state.pending;
   const spare = me.coins - reserve(state, p);
-  if (!me.bot || spare < BOT.casinoRich || rand(100) >= BOT.casinoPct) return decide(p, false);
+  if (!me.bot) return decide(p, false);
   const stake = pend.stakes.includes(50) && spare >= 50 + BOT.casinoRich && rand(100) < BOT.casinoBigPct ? 50 : 25;
   const r = rand(100);
   const bet = r < 70 ? pick(SIMPLE_BETS, rand) : r < 90 ? pick(['dz:1', 'dz:2', 'dz:3', 'col:1', 'col:2', 'col:3'], rand)

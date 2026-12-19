@@ -306,7 +306,7 @@ function finishResult() {
   for (const fn of S.closers) { try { fn(); } catch (e) { console.warn('[kasino]', e); } }
 }
 
-const pkey = p => (p?.kind === 'casino' ? `${p.p}:${p.tile}:${p.stakes.join(',')}` : null);
+const pkey = p => (p?.kind === 'casino' ? `${p.p}:${p.round}:${p.stakes.join(',')}` : null);   // R50: sekali per giliran
 
 // Dipanggil app tiap batch selesai (state otoritatif). Pending 'casino' → buka meja; pending lain → tutup (kecuali hasil
 // putaran yang masih ditampilkan).

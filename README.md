@@ -25,7 +25,8 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
   sendiri, lengkap dengan kota kecil di sekelilingnya.
 - **10 kartu Jurus** untuk menyerang, mengusili, atau menangkis lawan (Santet, Tilang, Begal, Audit, Orang Dalam, …).
 - **🧾 Audit**: lawan harus menang minigame 8 detik (6 jenis, diundi) yang ditonton semua orang, atau mundur.
-- **🎰 Kasino**: petak rolet Amerika (0/00, 12 jenis taruhan) dengan meja yang ditonton langsung semua pemain.
+- **🎰 Kasino**: tombol JUDI di giliranmu sebelum melempar dadu: rolet Amerika (0/00, 12 jenis taruhan) dengan meja
+  yang ditonton langsung semua pemain.
 - **20 kartu Nasib** dengan kejadian khas Indonesia; sebagian hanya muncul di fase hidup tertentu.
 - **Mekanik panjang** yang bisa dinyalakan per room: Rezeki (koin), Properti, Syarat pensiun, sampai 3 Generasi.
 - **3 preset** (🏃 Kilat, 🎲 Normal, 🏠 Seumur Hidup; durasi lihat [Preset](#preset)) atau atur sendiri.
@@ -141,12 +142,14 @@ hasilnya cuma koin tidak ikut diundi.
 - **Utang pinjol**: kena jebakan Pinjol atau ular pinjol → utang +30, ditagih 10 koin tiap 3 giliranmu sampai lunas.
 - **Kurang bayar**: tiap 5 koin kekurangan = mundur 1 petak (maks. 10 petak).
 - Petak **🏠 KPR**: kesempatan beli rumah seharga 60 koin.
-- Petak **🎰 Kasino** (2 / 3 / 4 petak di papan 100 / 150 / 200, bisa dimatikan di pengaturan room): punya ≥ 25 koin
-  → boleh main rolet sekali, taruhan 25 / 50 / 100 (yang terjangkau). Roda Amerika 0, 00, 1–36. Bayaran bersih
+- **🎰 Kasino** (bisa dimatikan di pengaturan room): di giliranmu, sebelum melempar dadu, tombol **🎰 JUDI** muncul di
+  samping LEMPAR DADU kalau koinmu ≥ 25. Sekali per giliran: pasang satu taruhan 25 / 50 / 100 (yang terjangkau) atau
+  tidak jadi main. Waktu giliran berhenti selama meja terbuka (meja punya waktu sendiri, minimal 20 detik) dan mulai
+  penuh lagi setelah kamu menekan OKE di hasilnya; lalu kamu tetap melempar dadu seperti biasa. Roda Amerika 0, 00, 1–36. Bayaran bersih
   (taruhan kembali kalau menang): angka 35×, split 17×, street 11×, corner 8×, lima angka 0-00-1-2-3 6×, enam angka
   5×, lusin dan kolom 2×, 1–18 / 19–36 / merah / hitam / genap / ganjil 1× (kalah kalau keluar 0 atau 00). Hasil
   putaran dari server; semua pemain dan penonton melihat meja, taruhan yang sedang disusun, roda, dan hasilnya.
-  Giliran menunggu sampai penjudi menekan OKE. Penghargaan **Raja Judi** (untung terbesar) dan **Bandar Ketawa**
+  Bot kadang ikut berjudi (sekitar 1 dari 10 giliran saat koinnya longgar), kursi autopilot tidak pernah. Penghargaan **Raja Judi** (untung terbesar) dan **Bandar Ketawa**
   (rugi terbesar).
 
 **Properti.** Butuh Rezeki. Mendarat di petak PROPERTI yang belum ada pemiliknya → boleh dibeli; pemain lain yang
@@ -190,7 +193,7 @@ Hanya host yang bisa mengubah; pemain lain melihatnya langsung di lobby.
 | Syarat pensiun | Mati · Ringan · Lengkap | Ringan: harus nikah. Lengkap: nikah, rumah, tabungan. |
 | Generasi | 1 · 2 · 3 | Setelah pensiun, anak melanjutkan dari petak 1. |
 | Properti | Mati · Nyala | Beli petak usaha, tarik sewa dari lawan. |
-| Kasino | Nyala · Mati | Petak rolet 🎰 (taruhan 25–100 koin). Hanya berlaku kalau Rezeki menyala. |
+| Kasino | Nyala · Mati | Tombol 🎰 JUDI sebelum melempar dadu: rolet, taruhan 25–100 koin, sekali per giliran. Hanya berlaku kalau Rezeki menyala. |
 | Intensitas Jurus | Santai · Normal · Brutal | Seberapa sakit kartu serangan. |
 | Waktu giliran | 10 · 15 · 30 · 60 detik | Habis → dadu dilempar otomatis. |
 | Batas waktu game | Bebas · 30 · 60 · 90 menit | Waktu habis → yang sudah finis di depan, sisanya dari skor. |

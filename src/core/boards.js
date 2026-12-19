@@ -119,8 +119,6 @@ const LAYOUT = {
   },
 };
 
-const KASINO_N = { 100: 2, 150: 3, 200: 4 };
-
 // Pilih `count` petak bebas, tersebar rata di [from, to]; `taken` ikut diperbarui.
 function spread(taken, from, to, count) {
   const out = [];
@@ -166,14 +164,11 @@ function build(size) {
     });
   }
   kpr.sort((a, b) => a - b); properties.sort((a, b) => a.tile - b.tile);
-  // Kasino (Ruling R48): dipilih paling akhir di petak polos supaya petak lain tidak bergeser. Hanya aktif saat Rezeki
-  // dan pengaturan Kasino menyala (rules/casino.js); petak properti ikut dihindari walau Properti mati.
-  const kasino = spread(taken, Math.round(size * 0.15), size - 8, KASINO_N[size]);
 
   const icons = { [size]: '🏖️' };
   for (const ph of phases) icons[ph.from] = PH[ph.id].icon;
 
-  return { size, cols: L.cols, rows: L.rows, phases, ladders, snakes, jurus, nasib, kpr, properties, kasino, icons };
+  return { size, cols: L.cols, rows: L.rows, phases, ladders, snakes, jurus, nasib, kpr, properties, icons };
 }
 
 const cache = new Map();

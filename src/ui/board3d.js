@@ -63,8 +63,7 @@ function boardTexture(opts){
   cv.width = Math.round((cols + 2 * TEX_M) * T); cv.height = Math.round((rows + 2 * TEX_M) * T);
   const g = cv.getContext('2d');
   const label = n => board.jurus.includes(n) ? 'JURUS' : board.nasib.includes(n) ? 'NASIB'
-    : opts.props && board.properties.some(p => p.tile === n) ? 'PROPERTI' : opts.kpr && board.kpr.includes(n) ? 'KPR'
-    : opts.kasino && board.kasino?.includes(n) ? 'KASINO' : '';
+    : opts.props && board.properties.some(p => p.tile === n) ? 'PROPERTI' : opts.kpr && board.kpr.includes(n) ? 'KPR' : '';
   // angka petak lebih besar di papan lebar (kamera lebih jauh); 3 digit 56 px masih muat di petak 184 px
   const numPx = cols >= 20 ? 56 : cols >= 15 ? 50 : 44;
   const draw = () => {
@@ -80,7 +79,7 @@ function boardTexture(opts){
     g.lineWidth = 7; g.strokeStyle = '#1d2340'; g.stroke();
     g.fillStyle = '#1d2340'; g.font = `900 ${numPx}px Nunito, sans-serif`; g.textBaseline = 'top';
     g.fillText(String(n), x + 14, y + 10);
-    const icon = board.icons[n] ?? (opts.kasino && board.kasino?.includes(n) ? '🎰' : null);   // Ruling R48
+    const icon = board.icons[n];
     if (icon){ g.font = '78px "Segoe UI Emoji","Apple Color Emoji",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
       g.fillText(icon, x + w / 2 + 14, y + w / 2 + 16); g.textAlign = 'left'; }
     const lb = label(n);
@@ -385,7 +384,7 @@ export function perfProbe(cmd){
 }
 
 // ── bangun papan untuk data `b` (getBoard). Dipanggil ulang saat ukuran berubah.
-// opts.props / opts.kpr / opts.kasino: tampilkan label PROPERTI / KPR / KASINO di petak (sesuai pengaturan room).
+// opts.props / opts.kpr: tampilkan label PROPERTI / KPR di petak (sesuai pengaturan room).
 const SNAKE_COLORS = [0xFF4B59, 0x24B988, 0x9658F7, 0xF6B51E, 0xEE6A14, 0x14B8C4, 0xFF6CB8, 0x2563EB, 0x7C8B2E,
   0xB5179E, 0x65A30D, 0x4F46E5];
 // warna ular: tiap ular mendapat warna yang ular lain berwarna sama-nya paling jauh (rakus menurut jarak segmen)
@@ -411,7 +410,7 @@ function disposeTree(o){
   });
 }
 export function buildBoard(b, opts = {}){
-  opts = { props: true, kpr: true, kasino: false, ...opts };
+  opts = { props: true, kpr: true, ...opts };
   if (boardGroup){ scene.remove(boardGroup); disposeTree(boardGroup); }
   if (ghost){ disposeTree(ghost); ghost = null; }
   for (const k in trapMeshes) delete trapMeshes[k];

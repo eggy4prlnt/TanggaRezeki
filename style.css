@@ -78,6 +78,10 @@ button.stick:disabled{opacity:.5;cursor:default}
 .roll{position:fixed;right:26px;bottom:24px;width:140px;height:140px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;text-align:center;font-weight:900;font-size:16px;z-index:5;line-height:1.1}
 .roll span{font-size:42px;display:block}
 .roll:not(:disabled){animation:pulse 1.4s infinite}
+/* Ruling R50: tombol JUDI tepat di atas LEMPAR DADU, hanya di giliran sendiri sebelum melempar dadu */
+.judi{position:fixed;right:46px;bottom:180px;width:100px;height:100px;border-radius:50%;background:#FF7AB6;display:grid;place-items:center;align-content:center;text-align:center;font-weight:900;font-size:16px;z-index:5;line-height:1.1}
+.judi span{font-size:36px;display:block}
+.judi[hidden]{display:none}
 @keyframes pulse{50%{box-shadow:0 5px 0 var(--ink),0 0 0 10px #F6B51E55}}
 .rx{position:fixed;right:186px;bottom:34px;display:flex;gap:2px;padding:4px 6px;z-index:5}
 .rx button{background:none;border:0;font-size:26px;padding:2px 4px;border-radius:8px}
@@ -132,7 +136,7 @@ button.stick:disabled{opacity:.5;cursor:default}
 /* ===== Penonton (Ruling R47) ===== */
 .pill.spec{background:#fff7e0;font-size:16px;display:flex;align-items:center}
 .pill.spec b{color:#b5179e;margin-right:6px}
-#hud.spectating .hand,#hud.spectating .handHint,#hud.spectating .roll,#hud.spectating .wallet{display:none}
+#hud.spectating .hand,#hud.spectating .handHint,#hud.spectating .roll,#hud.spectating .judi,#hud.spectating .wallet{display:none}
 
 /* ===== Kartu besar Jurus / Nasib (Ruling R44): tetap terbuka sampai OKE / Esc / ketuk di luar ===== */
 #cardDlg{position:fixed;inset:0;display:grid;place-items:center;background:rgba(29,35,64,.38);z-index:26;padding:12px}
@@ -270,7 +274,7 @@ button.stick:disabled{opacity:.5;cursor:default}
 .mtimer{font-weight:900;font-size:14px;color:#5a6286}
 .mtimer:empty{display:none}
 .mbox .saldo{font-size:14px;color:#5a6286}
-.mbox button:focus-visible,.card:focus-visible,.roll:focus-visible,.ib:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.mbox button:focus-visible,.card:focus-visible,.roll:focus-visible,.judi:focus-visible,.ib:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 .mbox .row button.yellow{background:var(--yellow)}
 
 /* ===== Layar akhir minimal (Task 13 memperluas) ===== */
@@ -501,6 +505,8 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
   .handHint,.camtip,.rx{display:none}
   .roll{right:8px;bottom:8px;width:96px;height:96px;font-size:13px}
   .roll span{font-size:28px}
+  .judi{right:16px;bottom:112px;width:80px;height:80px;font-size:13px}
+  .judi span{font-size:26px}
   .chat{left:6px;right:112px;bottom:142px;width:auto}
   .wallet{left:6px;right:112px;bottom:190px;width:auto;padding:5px 10px}
   .wallet .wcoin b{font-size:20px}

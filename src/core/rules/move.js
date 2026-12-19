@@ -5,7 +5,6 @@ import { MAX_HAND, boardOf, drawCard } from '../state.js';
 import { BAL } from '../balance.js';
 import { phaseOf } from '../boards.js';
 import { onPropertyTile, onKprTile, checkMarried } from './property.js';
-import { onKasinoTile } from './casino.js';
 import { rezekiOn, paySalary, gain, pay, addDebt, isPinjolSnake, sogokCost } from './rezeki.js';
 
 export const MAX_DEPTH = 4;      // depth 0..4 → paling banyak 5 petak berantai dalam satu giliran
@@ -64,7 +63,7 @@ export function rollAndMove(state, p, rand, ev) {
   return resolveTile(state, p, rand, ev, 0);
 }
 
-// Efek petak tempat pemain `p` berdiri. Urutan: jebakan → tangga/ular → Jurus → Nasib (rekursif) → [properti/KPR/Kasino] → senggol.
+// Efek petak tempat pemain `p` berdiri. Urutan: jebakan → tangga/ular → Jurus → Nasib (rekursif) → [properti/KPR] → senggol.
 // Efek yang memindahkan pemain memanggil ulang resolveTile (depth+1) di petak baru; semua panggilan ulang ada di
 // posisi ekor, jadi PAUSED dari kedalaman mana pun langsung naik ke engine dan kelanjutan `then` cukup satu.
 // `from` = langkah pertama yang dijalankan (untuk melanjutkan setelah keputusan). Mengembalikan PAUSED atau undefined.
@@ -140,7 +139,6 @@ export function resolveTile(state, p, rand, ev, depth = 0, from = 'trap') {
     if (prop === PAUSED) return PAUSED;
     if (prop === 'moved') return; // mundur karena kurang bayar sewa: petak baru tidak diresolusi, senggol dilewati
     if (onKprTile(state, p, tile, ev, then) === PAUSED) return PAUSED;
-    if (onKasinoTile(state, p, tile, ev, then) === PAUSED) return PAUSED;   // Ruling R48
   }
 
   if (runs('senggol')) senggol(state, p, ev);

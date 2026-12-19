@@ -124,15 +124,18 @@ test('tooltip petak Jurus menyebut harga kartu hanya saat Rezeki nyala', () => {
   assert.ok(!tileTip(b, n, { settings: normalize({ size: 150 }).settings }).includes('koin'));
 });
 
-test('R48/R49: tab Kasino (12 jenis taruhan) hanya bila Rezeki + Kasino nyala; minigame Audit di tab Jurus; tooltip petak Kasino', () => {
+test('R48/R49/R50: tab Kasino (12 jenis taruhan, tombol JUDI) hanya bila Rezeki + Kasino nyala; minigame Audit di tab Jurus; tidak ada petak Kasino', () => {
   const b = getBoard(150);
   const k = guideTabs(b, PRESETS.normal).find(t => t.key === 'kasino');
   assert.equal(k.sections[0].rows.length, 12);
+  assert.match(k.sections[0].note, /JUDI/);
+  assert.doesNotMatch(k.sections[0].note, /petak/i);
   assert.ok(!guideTabs(b, { ...PRESETS.normal, kasino: false }).some(t => t.key === 'kasino'));
   assert.ok(!guideTabs(getBoard(100), PRESETS.kilat).some(t => t.key === 'kasino'), 'Rezeki mati');
   const jur = guideTabs(b, PRESETS.normal).find(t => t.key === 'jurus');
   assert.equal(jur.sections[1].rows.length, 6);
   assert.match(jur.sections[1].note, /mundur 5 petak/);
-  assert.match(tileTip(b, b.kasino[0], { settings: PRESETS.normal }), /Petak Kasino/);
-  assert.doesNotMatch(tileTip(b, b.kasino[0], { settings: PRESETS.kilat }), /Kasino/);
+  for (let n = 1; n <= b.size; n++) assert.doesNotMatch(tileTip(b, n, { settings: PRESETS.normal }), /Kasino/);
+  const petak = guideTabs(b, PRESETS.normal).find(t => t.key === 'petak');
+  assert.ok(!JSON.stringify(petak).includes('Kasino'));
 });

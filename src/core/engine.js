@@ -6,7 +6,7 @@ import { playCard, resolveDefense } from './rules/jurus.js';
 import { PAUSED, gainCard, rollAndMove, resolveTile } from './rules/move.js';
 import { pay, tickDebt } from './rules/rezeki.js';
 import { retireOrReject, endGame } from './rules/retire.js';
-import { placeBet } from './rules/casino.js';
+import { openCasino, placeBet } from './rules/casino.js';
 import { resolveAudit } from './rules/audit.js';
 
 export { RuleError };
@@ -20,8 +20,7 @@ const HANDLERS = {
   },
   // Pemain yang beraksi sudah menutup kartu Jurus/Nasib dari gilirannya sendiri (Ruling R46) → giliran pindah.
   ACK(s, a, rand, ev) {
-    expectPending(s, a, 'ack');
-    nextTurn(s, ev, rand);
+    afterAck(s, expectPending(s, a, 'ack'), ev, rand);
   },
   PLAY_CARD(s, a, rand, ev) {
     expectPending(s, a, 'turn');
@@ -31,10 +30,17 @@ const HANDLERS = {
     expectPending(s, a, 'defend');
     resolveDefense(s, a, rand, ev);
   },
+  // Kasino (Ruling R50): tombol JUDI di giliran sendiri sebelum melempar dadu, sekali per giliran → meja rolet.
+  GAMBLE(s, a, rand, ev) {
+    expectPending(s, a, 'turn');
+    openCasino(s, a.p, ev);
+  },
   // Kasino (Ruling R48): pasang taruhan dan putar. Tidak main = DECIDE {yes:false} / TIMEOUT.
+  // Hasil putaran menunggu OKE penjudi (pending 'ack', R46); sesudahnya giliran yang sama berlanjut (R50).
   BET(s, a, rand, ev) {
-    expectPending(s, a, 'casino');
-    resume(s, placeBet(s, a, rand, ev), rand, ev);
+    const pend = expectPending(s, a, 'casino');
+    placeBet(s, a, rand, ev);
+    s.pending = { kind: 'ack', p: pend.p, nasib: false, casino: true, then: pend.then };
   },
   // Audit (Ruling R49): jawaban minigame dari pemain yang diaudit.
   ANSWER(s, a, rand, ev) {
@@ -55,7 +61,7 @@ const HANDLERS = {
   // Dari host: waktu giliran habis. Tangkis = tanpa tangkisan; keputusan beli/sogok = tidak. (Pending lain ditangani Task 7.)
   TIMEOUT(s, a, rand, ev) {
     if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
-    if (s.pending?.kind === 'ack') { expectPending(s, a, 'ack'); return nextTurn(s, ev, rand); }
+    if (s.pending?.kind === 'ack') return afterAck(s, expectPending(s, a, 'ack'), ev, rand);
     if (s.pending?.kind === 'audit') { expectPending(s, a, 'audit'); return resolveAudit(s, null, ev); }   // waktu habis = gagal
     expectPending(s, a, 'defend');
     resolveDefense(s, { ...a, card: null }, rand, ev);
@@ -88,7 +94,7 @@ const DECISIONS = {
   },
   casino(s, pend, yes) {
     if (yes) throw new RuleError('bad_action');   // main = aksi BET (taruhan + jumlah)
-    return pend.then;
+    return pend.then;                             // pending 'turn' yang dijeda (R50)
   },
   sogok(s, pend, yes, rand, ev) {
     if (!yes) return pend.then; // snakeFall: ular tetap menjatuhkan
@@ -100,7 +106,21 @@ const DECISIONS = {
 
 function decide(s, a, yes, rand, ev) {
   const pend = expectPending(s, a, s.pending?.kind);
-  resume(s, DECISIONS[pend.kind](s, pend, yes, rand, ev), rand, ev);
+  const then = DECISIONS[pend.kind](s, pend, yes, rand, ev);
+  if (then?.kind === 'turn') return backToTurn(s, then, ev);
+  resume(s, then, rand, ev);
+}
+
+// Ruling R50: setelah meja Kasino (tidak main, atau hasil putaran sudah ditutup) giliran yang sama berlanjut — pemain
+// masih harus melempar dadu. Batas waktu room yang habis di tengah meja mengakhiri game seperti di nextTurn.
+function backToTurn(s, turnPend, ev) {
+  if (s.timeUp) return endGame(s, 'time', ev);
+  s.pending = turnPend;
+}
+
+function afterAck(s, pend, ev, rand) {
+  if (pend.then?.kind === 'turn') return backToTurn(s, pend.then, ev);
+  nextTurn(s, ev, rand);
 }
 
 export function apply(state, action, rand) {
@@ -136,7 +156,7 @@ function afterResolve(s, p, result, rand, ev) {
     if (s.over) return;
   }
   if (s.turnReveal) {
-    s.pending = { kind: 'ack', p, nasib: !!s.turnReveal.nasib, ...(s.turnReveal.casino ? { casino: true } : {}), then: null };
+    s.pending = { kind: 'ack', p, nasib: !!s.turnReveal.nasib, then: null };
     return;
   }
   nextTurn(s, ev, rand);

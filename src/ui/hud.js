@@ -3,6 +3,7 @@
 // `send(action)` yang disuntikkan app. Kartu lawan tidak pernah ditampilkan (state hanya memuat jumlahnya).
 import { JURUS, cardDesc } from '../core/cards.js';
 import { validTargets } from '../core/rules/jurus.js';
+import { canGamble } from '../core/rules/casino.js';
 import { esc, meTag, fmtClock, playerInfo, playerDetail, decisionInfo, viewForTargets } from './describe.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
@@ -211,11 +212,22 @@ function renderHand() {
   }));
   const rollOn = !!tp && !H.modal && !H.auto;
   $('#btnRoll').disabled = !rollOn;
+  // Ruling R50: JUDI hanya di giliran sendiri sebelum melempar dadu, sekali per giliran, Rezeki + Kasino nyala, koin ≥ 25.
+  const judiOn = rollOn && canGamble(gate.view, H.me);
+  $('#btnJudi').hidden = !judiOn;
+  $('#btnJudi').disabled = !judiOn;
   const place = s && H.me != null ? (s.finishers ?? []).indexOf(H.me) : -1;
   $('#handHint').textContent = rollOn
     ? (tp.cardUsed ? 'Jurus sudah dipakai giliran ini. Lempar dadu!'
       : cards.some(c => JURUS[c].kind !== 'defense') ? 'Klik kartu Jurus untuk ngerjain lawan, atau langsung lempar dadu.' : '')
+      + (judiOn ? ' 🎰 Mau JUDI dulu sebelum lempar dadu?' : '')
     : place >= 0 && !s.over ? `🏖️ Kamu finis ke-${place + 1}! Tonton sampai game selesai.` : '';
+}
+
+export function onJudi() {
+  if (!myTurn() || H.modal || !canGamble(gate.view, H.me)) return;
+  H.send({ type: 'GAMBLE', p: H.me });
+  markActed();
 }
 
 export function onRoll() {
