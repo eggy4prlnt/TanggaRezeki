@@ -115,3 +115,35 @@ Yang disetel:
 - Papan 200: 21 tangga (naik 19–41), 18 ular (turun 6–20), petak Jurus 20 → 10, petak KPR 4 → 10.
 - `BAL`: `sogokPerTile` 1 → 2, `housePrice` 80 → 60, `savingsMin` 100 → 50.
 - Rezeki mati: kartu Nasib yang hasilnya hanya koin tidak ikut diundi.
+
+## Uji rilis (Task 14)
+
+Semua dijalankan di satu mesin Windows (Edge headless, swiftshader), 19 Desember 2026.
+
+- `node --test`: 254 tes lulus.
+- Uji asap tiga preset (`tools/smoke.mjs … --until=#end`, 1 autopilot + 9 bot): Kilat 20 s, Normal 76 s,
+  Seumur Hidup 134 s sampai layar akhir, tanpa exception / console.error (favicon 404 sudah hilang).
+- Panduan & sorot (`tools/guide-check.mjs`): 17/17.
+- **Uji 10 kursi** (`tools/ten-check.mjs`): 1 host + 4 klien di 5 browser terisolasi, lewat server sinyal PeerJS
+  sungguhan, + 5 bot, preset Kilat. Kelimanya gabung lewat link, main sampai layar akhir, tanpa error halaman: 14/14.
+- **Belum diuji: 2 perangkat di jaringan berbeda** (mis. laptop + HP tethering). Itu tidak bisa dilakukan dari
+  mesin uji ini; semua uji online di atas berjalan di satu mesin (koneksi WebRTC lokal). Pemilik perlu mencobanya
+  sekali setelah deploy: buat room di laptop, buka link di HP yang memakai data seluler. Kalau HP berhenti di
+  "tidak terhubung" atau terus "📴 putus", tambahkan TURN (lihat bagian *Koneksi antarjaringan dan TURN*).
+
+### Durasi nyata satu game Kilat, 10 kursi
+
+Diukur dengan `tools/ten-check.mjs` (5 "manusia" + 5 bot, papan 100, giliran 15 detik, animasi kecepatan Normal):
+
+| Diukur | Hasil |
+|---|---|
+| Durasi (klik MULAI → layar akhir) | **18 menit 5 detik** |
+| Giliran · ronde | 184 giliran · 19 ronde |
+| Rata-rata per giliran | 5,9 detik (bot dan manusia) |
+
+Batasan pengukuran: "manusia" di sini pengeklik otomatis yang melempar dadu 2–5 detik setelah tombol aktif, menjawab
+dialog tangkis setelah 1,5 detik, dan tidak pernah memakai kartu Jurus sendiri; tidak ada yang ngobrol, ragu, atau
+pindah tab. Satu game saja, sedangkan panjang game sangat bervariasi (simulasi: Kilat rata-rata 206 giliran, p90
+289). Dengan 5,9 detik per giliran, game rata-rata ≈ 20 menit dan game panjang (p90) ≈ 28 menit; pemain sungguhan
+biasanya lebih lambat dari pengeklik otomatis, jadi perkiraan **20–30 menit** dari tabel *Keseimbangan* tetap
+masuk akal.
