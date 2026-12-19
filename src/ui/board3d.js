@@ -328,9 +328,11 @@ export function init(el){
   const tmp = new THREE.Vector3();
   let lastFrame = 0;
   renderer.setAnimationLoop(now => {
+    if (probe) probe.ticks.push(now);
     if (!board) return;
     if (minFrameMs && now - lastFrame < minFrameMs) return;   // batas fps (uji dev multi-browser)
     lastFrame = now;
+    const c0 = probe ? performance.now() : 0;
     if (follow && !locked && !userMoving && followTarget){
       tmp.copy(followTarget.position).multiplyScalar(0.55); tmp.y = 0;   // setengah jalan ke bidak: papan tetap kelihatan
       const d = tmp.clone().sub(controls.target).multiplyScalar(0.04);
@@ -345,7 +347,21 @@ export function init(el){
     shakeAmt *= 0.9; if (shakeAmt < 0.002) shakeAmt = 0;
     updateLabels();
     onFrame();
+    if (probe) probe.renders.push([now, performance.now() - c0]);
   });
+}
+
+// alat ukur (hanya lewat ?dev=1 / tools/perf-check.mjs): catat tiap putaran rAF dan biaya tiap frame yang dirender
+let probe = null;
+export function perfProbe(cmd){
+  if (cmd === 'start'){ probe = { ticks: [], renders: [] }; return true; }
+  const p = probe; probe = null;
+  const i = renderer.info, gl = renderer.getContext();
+  return { ticks: p ? p.ticks : [], renders: p ? p.renders : [],
+    calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures,
+    programs: i.programs ? i.programs.length : 0, pixelRatio: renderer.getPixelRatio(),
+    buffer: [renderer.domElement.width, renderer.domElement.height],
+    antialias: !!gl.getContextAttributes()?.antialias, objects: (() => { let n = 0; scene.traverse(() => n++); return n; })() };
 }
 
 // ── bangun papan untuk data `b` (getBoard). Dipanggil ulang saat ukuran berubah.
