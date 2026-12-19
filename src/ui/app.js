@@ -73,7 +73,7 @@ const G = { modals: [], started: 0, ended: 0, get session() { return sess; }, ge
 if (dev) window.__game = G;
 
 // ---------- boot ----------
-B.init($('#scene'));
+B.init($('#scene'), { antialias: PREFS.cfg.quality !== 'low' });   // antialias hanya bisa diatur saat konteks dibuat
 if (dev && params.has('fps')) B.setMaxFps(num('fps', 0));   // uji multi-browser: hemat CPU
 board = getBoard(100);
 B.buildBoard(board);

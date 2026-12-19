@@ -24,13 +24,16 @@ export function apply(){
   SFX.setMusicVol(cfg.musicVol / 100); SFX.setSfxVol(cfg.sfxVol / 100);
   SFX.setSfx(cfg.sfx); SFX.setMusic(cfg.music);
   B.setQuality(cfg.quality);
+  document.body.classList.toggle('lowfx', cfg.quality === 'low');   // efek CSS berat (blur, denyut) mati
   B.setSpeed(speed());
   B.setShake(cfg.shake);
   onChange(cfg);
 }
 
 // ── panel ──
-const QUAL = [['low', 'Rendah', 'Tanpa bayangan, dekorasi minim. Paling ringan.'],
+// antialias hanya bisa diubah saat halaman dimuat: pemain diberi tahu kalau perlu muat ulang
+const bootAA = cfg.quality !== 'low';
+const QUAL = [['low', 'Rendah', 'Paling enteng: tanpa bayangan, resolusi dikurangi, hiasan diam, gambar diperbarui seperlunya.'],
               ['medium', 'Sedang', 'Bayangan biasa, dekorasi lengkap.'],
               ['high', 'Tinggi', 'Bayangan halus, resolusi penuh.']];
 const SPD = [['normal', 'Normal'], ['fast', 'Cepat']];
@@ -58,7 +61,7 @@ function render(){
       ${tog('sfx', 'Efek suara')}<div class="sl">🔊 ${slider('sfxVol', cfg.sfx)}<em>${cfg.sfxVol}%</em></div>
     </section>
     <section><h3>Grafis</h3>
-      ${seg('quality', QUAL, cfg.quality)}<p class="note">${q[2]}</p>
+      ${seg('quality', QUAL, cfg.quality)}<p class="note">${q[2]}${(cfg.quality === 'low') === bootAA ? ' <b>Muat ulang halaman</b> supaya penghalusan tepi (antialias) ikut ' + (bootAA ? 'mati' : 'nyala') + '.' : ''}</p>
       ${tog('shake', 'Guncangan kamera', 'Saat kena ular, santet, dan jebakan')}
     </section>
     <section><h3>Permainan</h3>

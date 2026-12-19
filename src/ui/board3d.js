@@ -5,6 +5,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildWorld, camAzimuth } from './decor.js';
 import { phaseOf, tileCoord } from '../core/boards.js';
+import { mergeStatic } from './merge3d.js';
+import { makeFrameGate } from './framegate.js';
 
 const INK = 0x1d2340;
 const CAM_DIST_100 = new THREE.Vector3(12.5, 15, 12.5).length();   // jarak kamera preview (batas terdekat)
@@ -18,6 +20,7 @@ const TOP = 0.26;                       // tinggi permukaan papan
 let renderer, scene, camera, controls;
 let board = null;                       // data papan aktif (getBoard)
 let boardGroup = null;                  // semua objek yang bergantung pada papan
+let ghost = null;                       // hiasan asli yang sudah digabung (merge3d): di luar scene, hanya untuk raycast
 let camHome = new THREE.Vector3(12.5, 15, 12.5);
 const pawns = [];                       // { group, gen }
 const trapMeshes = {};                  // tile -> mesh
@@ -28,6 +31,10 @@ const labelEls = [];
 let onFrame = () => {};
 let worldUpdate = () => {};
 let shakeAmt = 0, sun = null, world = null, SPEED = 1, shakeOn = true, fxOn = true;
+// render saat perlu (grafis Rendah): semua perubahan memanggil poke(); level lain tetap render tiap frame
+const gate = makeFrameGate();
+let frozen = false;                     // grafis Rendah: hiasan bergerak (awan, bendera, lidah ular…) dibekukan
+const poke = (holdMs = 0) => { if (probe) probe.pokes.push((new Error().stack.split('\n')[2] || '').trim()); gate.invalidate(performance.now(), holdMs); };
 
 // ── koordinat petak ──
 export function tileXZ(n){
@@ -157,6 +164,7 @@ function buildSnake(s, color, idx){
   [-1, 1].forEach(m => { const f = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.012, 0.08), tMat);
     f.position.set(m * 0.025, 0, 0.18); f.rotation.y = m * 0.5; tongue.add(f); });
   tongue.position.set(0, -0.02, 0.26);
+  tongue.userData.anim = true;
   head.add(tongue);
   head.userData.tongue = tongue;
 
@@ -242,6 +250,7 @@ function genBadge(gen){
 }
 export function setGenMark(i, gen){
   const p = pawns[i]; if (!p) return;
+  poke();
   const old = p.group.children.find(o => o.userData.genMark);
   if (old){ p.group.remove(old); old.material.map.dispose(); old.material.dispose(); }
   p.gen = gen;
@@ -265,6 +274,7 @@ function ownerHouse(color){
   return g;
 }
 export function setOwner(tile, color){
+  poke();
   if (ownerMeshes[tile]){ boardGroup.remove(ownerMeshes[tile]); disposeTree(ownerMeshes[tile]); delete ownerMeshes[tile]; }
   if (color == null || !boardGroup) return;
   const h = ownerHouse(color), c = tileXZ(tile);
@@ -280,8 +290,9 @@ export function setOwner(tile, color){
 let minFrameMs = 0;
 export function setMaxFps(n){ minFrameMs = n > 0 ? 1000 / n : 0; }
 
-export function init(el){
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+// opts.antialias: false untuk grafis Rendah (hanya bisa dipilih saat konteks WebGL dibuat → berlaku setelah muat ulang)
+export function init(el, opts = {}){
+  renderer = new THREE.WebGLRenderer({ antialias: opts.antialias !== false, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
@@ -308,6 +319,7 @@ export function init(el){
   controls.maxPolarAngle = 1.25;
   controls.minDistance = 6; controls.maxDistance = 40;
   controls.screenSpacePanning = false;
+  controls.addEventListener('change', () => poke());                  // seret/zoom; redaman: update() → true
   controls.addEventListener('start', () => { userMoving = true; });
   controls.addEventListener('end', () => { setTimeout(() => { userMoving = false; }, 2500); });
 
@@ -315,6 +327,7 @@ export function init(el){
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    poke();
     // jarak kamera disesuaikan dengan rasio layar baru (sudut pandang pemain tetap)
     if (board && homeFit){
       const f = fitDistance(), off = camera.position.clone().sub(controls.target).multiplyScalar(f / homeFit);
@@ -327,26 +340,31 @@ export function init(el){
 
   const tmp = new THREE.Vector3();
   let lastFrame = 0;
+  document.fonts && document.fonts.addEventListener('loadingdone', () => poke());   // tekstur kanvas digambar ulang
   renderer.setAnimationLoop(now => {
     if (probe) probe.ticks.push(now);
     if (!board) return;
     if (minFrameMs && now - lastFrame < minFrameMs) return;   // batas fps (uji dev multi-browser)
+    if (!gate.tick(now)) return;                               // grafis Rendah: tidak ada yang berubah
+    const dt = Math.min(100, now - lastFrame);
     lastFrame = now;
     const c0 = probe ? performance.now() : 0;
     if (follow && !locked && !userMoving && followTarget){
       tmp.copy(followTarget.position).multiplyScalar(0.55); tmp.y = 0;   // setengah jalan ke bidak: papan tetap kelihatan
-      const d = tmp.clone().sub(controls.target).multiplyScalar(0.04);
+      // 4 % per frame 60 fps, tidak bergantung fps (grafis Rendah ±30 fps)
+      const d = tmp.clone().sub(controls.target);
+      if (d.lengthSq() > 4e-4){ d.multiplyScalar(1 - Math.pow(0.96, dt / (1000 / 60))); poke(); }   // sisa < 2 cm: langsung pas, lalu diam
       controls.target.add(d); camera.position.add(d);
     }
-    controls.update();
-    worldUpdate();
+    if (controls.update()) poke();
+    if (!frozen) worldUpdate();
     const sh = new THREE.Vector3((Math.random() - 0.5) * shakeAmt, (Math.random() - 0.5) * shakeAmt, (Math.random() - 0.5) * shakeAmt);
     camera.position.add(sh);
     renderer.render(scene, camera);
     camera.position.sub(sh);
-    shakeAmt *= 0.9; if (shakeAmt < 0.002) shakeAmt = 0;
+    shakeAmt *= 0.9; if (shakeAmt < 0.002) shakeAmt = 0; else poke();
     updateLabels();
-    onFrame();
+    if (!frozen) onFrame();
     if (probe) probe.renders.push([now, performance.now() - c0]);
   });
 }
@@ -354,10 +372,11 @@ export function init(el){
 // alat ukur (hanya lewat ?dev=1 / tools/perf-check.mjs): catat tiap putaran rAF dan biaya tiap frame yang dirender
 let probe = null;
 export function perfProbe(cmd){
-  if (cmd === 'start'){ probe = { ticks: [], renders: [] }; return true; }
+  if (cmd === 'start'){ probe = { ticks: [], renders: [], pokes: [] }; return true; }
   const p = probe; probe = null;
   const i = renderer.info, gl = renderer.getContext();
-  return { ticks: p ? p.ticks : [], renders: p ? p.renders : [],
+  const pk = {}; (p ? p.pokes : []).forEach(k => pk[k] = (pk[k] || 0) + 1);
+  return { ticks: p ? p.ticks : [], renders: p ? p.renders : [], pokes: pk,
     calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures,
     programs: i.programs ? i.programs.length : 0, pixelRatio: renderer.getPixelRatio(),
     buffer: [renderer.domElement.width, renderer.domElement.height],
@@ -393,6 +412,7 @@ function disposeTree(o){
 export function buildBoard(b, opts = {}){
   opts = { props: true, kpr: true, ...opts };
   if (boardGroup){ scene.remove(boardGroup); disposeTree(boardGroup); }
+  if (ghost){ disposeTree(ghost); ghost = null; }
   for (const k in trapMeshes) delete trapMeshes[k];
   for (const k in ownerMeshes) delete ownerMeshes[k];
   board = b; snakeCurves = []; snakeHeads = [];
@@ -414,6 +434,11 @@ export function buildBoard(b, opts = {}){
   b.snakes.forEach((s, i) => buildSnake(s, cols[i], i));
   world = buildWorld(boardGroup, b, tileXZ);
   worldUpdate = world.update;
+  worldUpdate();                                                      // posisi awal hiasan bergerak (juga saat dibekukan)
+  // hiasan statis (papan, tangga, ular, bangunan, pohon…) → sedikit draw call
+  const mg = mergeStatic(boardGroup, new Set(world.detail));
+  ghost = mg.ghost;
+  world.detail = world.detail.filter(o => !mg.merged(o)).concat(mg.detail);
 
   // bayangan matahari mencakup seluruh dunia
   const ext = Math.max(W, D) / 2 + 10;
@@ -459,7 +484,7 @@ export function screenPos(i){
 export function setupPawns(players, labelsRoot = document.getElementById('labels')){
   if (!labelsRoot){ labelsRoot = document.createElement('div'); labelsRoot.id = 'labels'; document.body.appendChild(labelsRoot); }
   pawns.forEach(p => { scene.remove(p.group); disposeTree(p.group); }); pawns.length = 0;
-  labelsRoot.innerHTML = ''; labelEls.length = 0;
+  labelsRoot.innerHTML = ''; labelEls.length = 0; poke();
   players.forEach((pl, i) => {
     const g = buildPawn(new THREE.Color(pl.color));
     g.position.copy(tileXZ(pl.pos || 1));
@@ -491,7 +516,7 @@ function tween(vec, to, ms){
   return new Promise(res => {
     (function f(){
       const t = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - t, 3);
-      vec.lerpVectors(from, to, e);
+      vec.lerpVectors(from, to, e); poke();
       t < 1 ? requestAnimationFrame(f) : res();
     })();
   });
@@ -502,13 +527,13 @@ function anim(ms, step){
   return new Promise(res => {
     (function f(){
       const t = Math.min(1, (performance.now() - t0) / ms);
-      step(t);
+      step(t); poke();
       t < 1 ? requestAnimationFrame(f) : res();
     })();
   });
 }
 
-export function focus(i){ followTarget = pawns[i] ? pawns[i].group : null; }
+export function focus(i){ followTarget = pawns[i] ? pawns[i].group : null; poke(); }
 
 // lompat petak demi petak sesuai daftar petak
 export async function hopPath(i, path, onStep){
@@ -565,6 +590,7 @@ export function shake(i){
 
 // jebakan pinjol
 export function setTrap(tile, on){
+  poke();
   if (on && !trapMeshes[tile]){
     const m = outline(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.06), toon(0xFF4B59)), 1.15);
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.36), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
@@ -592,16 +618,19 @@ export function resetCam(){
   controls.target.set(0, 0, 0);
   camera.position.copy(camHome);
   controls.update();
+  poke();
 }
-export function setFollow(on){ follow = on; }
+export function setFollow(on){ follow = on; poke(); }
 export function setLocked(on){ locked = on; controls.enabled = !on; if (on) resetCam(); }
 
 // ───────────────────────── Efek tambahan ─────────────────────────
-export function camShake(amount = 0.25){ if (shakeOn) shakeAmt = Math.max(shakeAmt, amount); }
+export function camShake(amount = 0.25){ if (shakeOn){ shakeAmt = Math.max(shakeAmt, amount); poke(); } }
 export function setSpeed(f){ SPEED = f; }
 export function setShake(on){ shakeOn = on; if (!on) shakeAmt = 0; }
+// Rendah (R30): resolusi render 75 %, tanpa bayangan/detail/efek, hiasan bergerak dibekukan, render saat perlu
+// (maks. 30 fps, 1 fps saat diam). Antialias dimatikan lewat init() → berlaku setelah muat ulang.
 const QUALITY = {
-  low:    { ratio: 1,                               shadows: false, map: 1024, soft: false, detail: false, fx: false },
+  low:    { ratio: Math.min(devicePixelRatio, 1) * 0.75, shadows: false, map: 1024, soft: false, detail: false, fx: false, lite: true },
   medium: { ratio: Math.min(devicePixelRatio, 1.5), shadows: true,  map: 2048, soft: false, detail: true,  fx: true },
   high:   { ratio: Math.min(devicePixelRatio, 2),   shadows: true,  map: 4096, soft: true,  detail: true,  fx: true },
 };
@@ -619,6 +648,9 @@ export function setQuality(level){
   scene.traverse(o => { if (o.material){ (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); } });
   world.detail.forEach(o => o.visible = q.detail);
   fxOn = q.fx;
+  frozen = !!q.lite;
+  gate.config(q.lite ? { capFps: 30, idle: 1000 } : {});
+  if (frozen){ worldUpdate(); onFrame(); }                            // satu pose diam yang rapi
 }
 
 // dadu 3D: sudut membulat, mata dadu cekung, dilempar ke tempat kosong di dekat bidak, mendarat lurus menghadap kamera
@@ -770,7 +802,7 @@ function setupHover(){
       pending = false;
       mouse.set(mx / innerWidth * 2 - 1, -(my / innerHeight) * 2 + 1);
       ray.setFromCamera(mouse, camera);
-      const hits = ray.intersectObjects(scene.children, true);
+      const hits = ray.intersectObjects(ghost ? [...scene.children, ghost] : scene.children, true);
       let info = null;
       for (const h of hits){
         let o = h.object;
@@ -795,6 +827,6 @@ function setupHover(){
 }
 
 // alat uji (hanya dipakai lewat #dev): atur kamera langsung
-export function setView(px, py, pz, tx = 0, ty = 0, tz = 0){ follow = false; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); }
+export function setView(px, py, pz, tx = 0, ty = 0, tz = 0){ follow = false; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); poke(); }
 // alat uji (hanya dipakai lewat #dev): posisi layar (px) tengah petak n, untuk menyorot petak dengan mouse sungguhan
 export function tileScreen(n){ const v = tileXZ(n).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }

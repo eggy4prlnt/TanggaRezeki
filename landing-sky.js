@@ -1,7 +1,7 @@
 // landing-sky.js — latar awan 3D halaman depan (R31). Peningkatan progresif: dimuat async setelah konten (lihat
 // index.html); kalau Three.js/WebGL gagal, kanvas tidak dibuat dan langit CSS tetap tampil.
 // Ringan: tiap awan satu geometri gabungan, ≤ 22 awan, pixel ratio ≤ 1.5, tanpa antialias, maks. ~30 fps,
-// berhenti saat tab tersembunyi. prefers-reduced-motion: satu frame diam.
+// berhenti saat tab tersembunyi. prefers-reduced-motion atau grafis Rendah: satu frame diam.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -23,7 +23,11 @@ export function startSky() {
   renderer.setClearColor(0x000000, 0);
   document.body.prepend(canvas);
 
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Grafis Rendah di pengaturan game (tr.prefs.v1): awan diam satu frame, resolusi 1×, sama seperti reduced-motion.
+  let low = false;
+  try { low = JSON.parse(localStorage.getItem('tr.prefs.v1') || '{}').quality === 'low'; } catch {}
+  if (low) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+  const reduce = low || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 120);
   camera.position.set(0, 0, 0);

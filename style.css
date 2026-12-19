@@ -428,3 +428,6 @@ button.stick:disabled{opacity:.5;cursor:default}
 .pdetail li b{white-space:nowrap}
 .pdetail li.ok b{color:#0f6b4b}
 .pdetail li.no b,.pdetail li.bad b{color:#c0263a}
+/* Grafis Rendah (R30): efek CSS yang memaksa browser menggambar ulang terus dimatikan */
+.lowfx .screen{backdrop-filter:none;background:rgba(190,225,250,.82)}
+.lowfx .roll:not(:disabled){animation:none;box-shadow:0 5px 0 var(--ink),0 0 0 6px #F6B51E88}

@@ -119,6 +119,7 @@ async function main() {
       renderedFps: +(p.renders.length / secs).toFixed(1), frame: stat(iv), jsPerFrame: stat(p.renders.map(x => x[1])),
       cpuPct: +((c1 - c0) / secs * 100).toFixed(0),
     };
+    if (process.env.POKES) console.log(p.pokes);
     results.push(r);
     console.log(`${size} ${level.padEnd(6)} ${phase.padEnd(6)} calls=${r.calls} tris=${r.triangles} geo=${r.geometries} tex=${r.textures} obj=${r.objects} ` +
       `fps=${r.renderedFps} frame=${r.frame.avg}/${r.frame.p95}ms js=${r.jsPerFrame.avg}/${r.jsPerFrame.p95}ms cpu=${r.cpuPct}% ` +
