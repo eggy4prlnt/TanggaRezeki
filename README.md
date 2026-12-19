@@ -26,7 +26,11 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
 - **9 kartu Jurus** untuk menyerang, mengusili, atau menangkis lawan (Santet, Tilang, Begal, Orang Dalam, Ruqyah, …).
 - **20 kartu Nasib** dengan kejadian khas Indonesia; sebagian hanya muncul di fase hidup tertentu.
 - **Mekanik panjang** yang bisa dinyalakan per room: Rezeki (koin), Properti, Syarat pensiun, sampai 3 Generasi.
-- **3 preset** (🏃 Kilat ±20–30 menit, 🎲 Normal ±45–60 menit, 🏠 Seumur Hidup ≥ 60 menit) atau atur sendiri.
+- **3 preset** (🏃 Kilat, 🎲 Normal, 🏠 Seumur Hidup; durasi lihat [Preset](#preset)) atau atur sendiri.
+- **Juara 1, 2, 3**: yang pensiun duluan tidak mengakhiri game; game jalan terus sampai tiga pemain pensiun.
+- **Kartu besar** untuk Jurus yang dimainkan dan kartu Nasib: tetap terbuka sampai ditutup, dan giliran baru pindah
+  setelah pemainnya menekan OKE.
+- **Penonton**: buka link room yang sudah mulai → ikut menonton (dan ngobrol), dapat kursi di Main Lagi.
 - **Panduan Simbol** di dalam game yang isinya mengikuti room yang sedang dimainkan, dan keterangan tiap petak
   saat kursor diarahkan ke papan.
 - **Layar akhir** dengan peringkat, rincian skor, penghargaan konyol, dan gambar hasil untuk dibagikan ke grup.
@@ -76,6 +80,12 @@ Semua angka di bawah diambil dari kode (`src/core/`) dan sama dengan isi Panduan
 - **Kejar-kejaran**: pemain paling belakang dengan tangan kosong punya peluang 50% dapat 1 kartu di awal giliran.
 - **Waktu giliran** 10–60 detik (pengaturan room). Kalau habis, dadu dilempar otomatis; 2 giliran diam berturut-turut
   → kursimu dijalankan autopilot sampai kamu bergerak lagi.
+- **Kartu besar.** Kartu Jurus yang dimainkan siapa pun, kartu Nasib, dan kartu Jurus yang kamu dapat tampil besar
+  dan tidak menutup sendiri (OKE, Esc, atau ketuk di luar). Kalau di giliranmu kamu mendapat kartu atau mengambil
+  Nasib, giliran baru pindah setelah kamu menekan OKE (atau waktu giliranmu habis). Bot menunggu ±2,5 detik.
+- **Finis.** Mendarat pas di petak akhir dengan syarat pensiun lengkap (di generasi terakhir) = finis: juara 1, 2, 3
+  menurut urutan finis. Bidak tetap di petak akhir dan pemainnya menonton (tidak dapat giliran lagi). Game selesai
+  saat 3 pemain finis (2 pemain: 1 finis; 3 pemain: 2), atau batas waktu habis. Sisanya diurutkan dari skor.
 
 **Fase hidup.** Papan dibagi jadi fase berwarna, masing-masing dengan gedungnya di pinggir papan:
 
@@ -122,28 +132,30 @@ Tidak ada set warna, lelang, atau gadai.
 
 **Syarat pensiun.**
 
-- **Mati**: siapa pun yang mendarat pas di petak akhir langsung menang.
+- **Mati**: siapa pun yang mendarat pas di petak akhir langsung pensiun (finis).
 - **Ringan**: harus sudah Nikah (otomatis saat pertama kali masuk fase Nikah & Keluarga).
 - **Lengkap**: Nikah + punya rumah (KPR) + tabungan minimal 50 koin.
 - Syarat belum lengkap → *"Belum boleh pensiun, kerja lagi!"*: balik ke awal fase Nikah & Keluarga.
 
-**Generasi (1–3).** Pensiun sebelum generasi terakhir belum berarti menang: skor generasi dicatat, lalu kamu
+**Generasi (1–3).** Pensiun sebelum generasi terakhir belum berarti finis: skor generasi dicatat, lalu kamu
 mulai lagi dari petak 1 sebagai anakmu. Anak mewarisi 50% koin; rumah, properti, kartu, dan utang ikut turun.
-Game selesai saat ada yang pensiun di generasi terakhir, dan pemenangnya skor total tertinggi.
+Pensiun di generasi terakhir = finis (juara menurut urutan finis, lihat di atas).
 
-**Skor** (dipakai kalau ada generasi atau batas waktu): +1 per petak, +100 per generasi yang pensiun, +1 per koin,
-+1 × harga properti, +15 per syarat pensiun yang terpenuhi. Seri → yang posisinya lebih jauh.
+**Skor** (mengurutkan pemain yang belum finis di akhir game): +1 per petak, +100 per generasi yang pensiun,
++1 per koin, +1 × harga properti, +15 per syarat pensiun yang terpenuhi. Seri → yang posisinya lebih jauh.
 
 ## Preset
 
 | Preset | Papan | Rezeki | Syarat pensiun | Generasi | Properti | Waktu giliran | Durasi simulasi (10 pemain) |
 |---|---|---|---|---|---|---|---|
-| 🏃 Kilat | 100 | mati | Mati | 1 | mati | 15 dtk | rata-rata 208 giliran ≈ 28 menit |
-| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | 30 dtk | rata-rata 397 giliran ≈ 53 menit |
-| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | 30 dtk | rata-rata 727 giliran ≈ 97 menit |
+| 🏃 Kilat | 100 | mati | Mati | 1 | mati | 15 dtk | rata-rata 287 giliran ≈ 38 menit |
+| 🎲 Normal | 150 | Sedang | Ringan | 1 | mati | 30 dtk | rata-rata 577 giliran ≈ 77 menit |
+| 🏠 Seumur Hidup | 200 | Sedang | Lengkap | 2 | nyala | 30 dtk | rata-rata 931 giliran ≈ 124 menit |
 
 Ketiganya memakai intensitas Jurus Normal dan tanpa batas waktu. Durasi dihitung 8 detik per giliran; lihat
-[Keseimbangan](#keseimbangan). Dengan pemain lebih sedikit game jauh lebih pendek.
+[Keseimbangan](#keseimbangan). Sejak game jalan terus sampai 3 pemain finis, game 10 pemain ±1,3–1,5× lebih lama
+dari label preset di menu (Kilat ±20–30, Normal ±45–60 menit); dengan pemain lebih sedikit game jauh lebih pendek,
+dan **Batas waktu game** (30/60/90 menit) bisa dipakai untuk memotongnya.
 
 ## Pengaturan room
 
@@ -158,13 +170,18 @@ Hanya host yang bisa mengubah; pemain lain melihatnya langsung di lobby.
 | Properti | Mati · Nyala | Beli petak usaha, tarik sewa dari lawan. |
 | Intensitas Jurus | Santai · Normal · Brutal | Seberapa sakit kartu serangan. |
 | Waktu giliran | 10 · 15 · 30 · 60 detik | Habis → dadu dilempar otomatis. |
-| Batas waktu game | Bebas · 30 · 60 · 90 menit | Waktu habis → pemenang dari skor. |
+| Batas waktu game | Bebas · 30 · 60 · 90 menit | Waktu habis → yang sudah finis di depan, sisanya dari skor. |
 | Jumlah kursi | 2–10 | Kursi kosong bisa diisi bot. |
 | Password | bebas (maks. 20 karakter) | Kosong = tanpa password. Pemain lain hanya melihat "🔒 Pakai password". |
 
 Properti atau syarat Lengkap tanpa Rezeki otomatis menyalakan Rezeki (Sedang), karena keduanya butuh koin.
 Host juga bisa mengeluarkan pemain dan menghapus bot di lobby. Setelah game selesai, **🔁 Main Lagi** membawa semua
 kembali ke lobby yang sama dengan pengaturan yang sama.
+
+**Penonton.** Membuka link atau kode room yang game-nya sudah mulai = masuk sebagai penonton (room berpassword tetap
+minta password). Penonton melihat papan, daftar pemain, Riwayat, dan kartu besar, bisa ngobrol (nama tampil
+"👀 Nama") dan kirim reaksi, tapi tidak punya kursi, kartu, atau dadu, dan tidak pernah ditunggu. Maksimal 20
+penonton per room. Di **Main Lagi**, penonton dapat kursi kalau masih ada yang kosong.
 
 ## Mode lawan bot
 
@@ -355,20 +372,24 @@ Simulasi semua kursi bot (`src/core/bot.js`), dihitung 8 detik per giliran:
 node sim/simulate.mjs --preset kilat|normal|seumur --players 10 --games 2000
 ```
 
-Hasil (10 pemain, 2000 game, seed 1):
+Hasil (10 pemain, 2000 game, seed 1), dengan akhir game "sampai 3 pemain finis" (Ruling R45):
 
-| Preset | Target | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 |
+| Preset | Target label | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 |
 |---|---|---|---|---|
-| Kilat (papan 100) | 150–225 giliran (20–30 mnt) | 207,5 · 201 · 289 | 21,8 | 27,7 · 38,5 |
-| Normal (papan 150) | 337–450 giliran (45–60 mnt) | 396,6 · 371 · 581 | 41,3 | 52,9 · 77,5 |
-| Seumur Hidup (papan 200, 2 generasi) | 450–899 giliran (≥ 60 mnt) | 727,3 · 719 · 907 | 74,6 | 97,0 · 120,9 |
+| Kilat (papan 100) | 150–225 giliran (20–30 mnt) | 286,8 · 279 · 375 | 31,2 | 38,2 · 50,0 |
+| Normal (papan 150) | 337–450 giliran (45–60 mnt) | 577,3 · 547 · 821 | 62,9 | 77,0 · 109,5 |
+| Seumur Hidup (papan 200, 2 generasi) | 450–899 giliran (≥ 60 mnt) | 930,5 · 920 · 1099 | 98,7 | 124,1 · 146,5 |
 
-Dengan pemain lebih sedikit (300 game): Kilat 2 pemain 53,8 / 6 pemain 134,3 giliran; Normal 97,3 / 224,4;
-Seumur Hidup 171,6 / 450,4.
+Sebelum R45 (game selesai di pemain pertama yang finis) angkanya 207,9 / 396,9 / 720,9 giliran (27,7 / 52,9 /
+96,1 menit), jadi Kilat dan Normal dengan 10 pemain sekarang di atas target labelnya. Papan sengaja belum disetel
+ulang; pakai Batas waktu game kalau perlu.
+
+Dengan pemain lebih sedikit (300 game): Kilat 2 pemain 52,1 / 6 pemain 185,6 giliran; Normal 88,3 / 363,6;
+Seumur Hidup 187,6 / 619,7. (2 pemain tetap selesai di finis pertama.)
 
 Satu game Kilat sungguhan dengan 10 kursi (5 browser yang diklik otomatis + 5 bot, `tools/ten-check.mjs`) selesai
-dalam 18 menit 5 detik (184 giliran, rata-rata 5,9 detik per giliran). Pemain sungguhan biasanya lebih lambat,
-jadi perkiraan 20–30 menit untuk Kilat masuk akal.
+dalam 18 menit 5 detik (184 giliran, rata-rata 5,9 detik per giliran) — diukur sebelum R43–R46 (langkah bidak
+2× lebih pelan, giliran menunggu kartu ditutup), jadi giliran sungguhan sekarang sedikit lebih lama.
 
 Yang disetel supaya angka di atas tercapai:
 
