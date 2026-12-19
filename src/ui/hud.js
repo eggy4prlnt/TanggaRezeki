@@ -7,6 +7,7 @@ import { esc, meTag, fmtClock, playerInfo, playerDetail, decisionInfo, viewForTa
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
 import * as B from './board3d.js';
+import { TurnGate, ACT_RETRY_MS } from './turngate.js';
 
 const $ = s => document.querySelector(s);
 const DECISIONS = ['defend', 'buy_card', 'buy_prop', 'buy_house', 'sogok'];
@@ -177,15 +178,25 @@ function textOn(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? '#1d2340' : '#fff';
 }
 
-function myTurn() {
-  const s = H.state;
-  return !!s && !s.over && s.pending?.kind === 'turn' && s.pending.p === H.me;
+// Tombol dadu/kartu mengikuti state OTORITATIF terakhir dan antrean animasi (turngate.js), bukan state tampilan
+// (H.state) yang di tengah animasi masih memuat pending lama. App memanggil gateBatchStart/gateBatchDone per batch.
+const gate = new TurnGate();
+export const gateReset = (view = null, seq = null) => gate.reset(view, seq);
+export const gateBatchStart = () => gate.batchStart();
+export function gateBatchDone(view, seq) { gate.batchDone(view, seq); if (H.state) renderHand(); }
+const myPend = () => gate.turn(H.me);
+function myTurn() { return !!myPend(); }
+function markActed() {
+  gate.acted();
+  renderHand();
+  setTimeout(() => { if (H.state) renderHand(); }, ACT_RETRY_MS + 50);   // pengaman bila STATE balasan hilang
 }
 
 function renderHand() {
   const s = H.state, me = s?.players[H.me], h = $('#hand');
   const cards = Array.isArray(me?.cards) ? me.cards : [];
-  const canPlay = myTurn() && !s.pending.cardUsed && !H.modal && !H.auto;
+  const tp = myPend();
+  const canPlay = !!tp && !tp.cardUsed && !H.modal && !H.auto;
   h.replaceChildren(...cards.map(c => {
     const J = JURUS[c], b = document.createElement('button');
     b.className = 'card stick' + (J.kind !== 'defense' ? ' usable' : '');
@@ -196,10 +207,10 @@ function renderHand() {
     b.onclick = () => onCard(c);
     return b;
   }));
-  const rollOn = myTurn() && !H.modal && !H.auto;
+  const rollOn = !!tp && !H.modal && !H.auto;
   $('#btnRoll').disabled = !rollOn;
   $('#handHint').textContent = rollOn
-    ? (s.pending.cardUsed ? 'Jurus sudah dipakai giliran ini. Lempar dadu!'
+    ? (tp.cardUsed ? 'Jurus sudah dipakai giliran ini. Lempar dadu!'
       : cards.some(c => JURUS[c].kind !== 'defense') ? 'Klik kartu Jurus untuk ngerjain lawan, atau langsung lempar dadu.' : '')
     : '';
 }
@@ -207,18 +218,17 @@ function renderHand() {
 export function onRoll() {
   if (!myTurn() || H.modal) return;
   H.send({ type: 'ROLL', p: H.me });
-  $('#btnRoll').disabled = true;
-  $('#handHint').textContent = '';
+  markActed();
 }
 
 async function onCard(card) {
-  const J = JURUS[card], s = H.state;
+  const J = JURUS[card], s = gate.view ?? H.state;
   if (J.kind === 'defense') {
     await modal('info', `<h3>${J.icon} ${J.name}</h3><p>Kartu tangkisan dipakai saat kamu diserang: nanti muncul pilihan untuk menangkis.</p>`,
       [{ label: 'OKE', value: null }], { esc: null });
     return;
   }
-  if (!myTurn() || s.pending.cardUsed) return;
+  if (!myTurn() || myPend().cardUsed) return;
   const ts = validTargets(viewForTargets(s), H.me, card);
   let target = null;
   if (J.kind === 'self') {
@@ -240,8 +250,9 @@ async function onCard(card) {
     target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)} Pilih korbannya:</p>`,
       opts.concat([{ label: 'Batal', value: null }]), { esc: null });
   }
-  if (target == null || !myTurn() || H.state.pending.cardUsed) return;
+  if (target == null || !myTurn() || myPend().cardUsed) return;
   H.send({ type: 'PLAY_CARD', p: H.me, card, target });
+  markActed();
 }
 
 // Timer giliran: dipasang app tiap batch selesai (timerMs dari STATE; null = bot/autopilot, tanpa timer).

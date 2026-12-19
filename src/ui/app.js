@@ -431,6 +431,7 @@ function setupBoard(state) {
   GL.setRoom(state.settings);
   B.setupPawns(state.players, $('#labels'));
   PLAYER.reset(state);
+  HUD.gateReset();
 }
 
 function onState(m) {
@@ -453,6 +454,7 @@ function onState(m) {
   if (m.hostGen != null) hostGenSeen = m.hostGen;
   if (sess.role === 'host') { hideOverlay('migrate'); hideOverlay('reconnect'); }
   clearTimeout(autoTimer);
+  HUD.gateBatchStart();
   PLAYER.playEvents(m.events ?? [], m.state, {
     me, board,
     log: line => addLog(line),
@@ -462,6 +464,7 @@ function onState(m) {
 }
 
 function afterBatch(m, st) {
+  HUD.gateBatchDone(st, m.seq);
   if (screen !== 'game' && screen !== 'end') return;
   view = st; stateAt = Date.now();
   G.lastSeq = m.seq;
