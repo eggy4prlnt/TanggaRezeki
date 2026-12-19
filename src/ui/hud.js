@@ -184,6 +184,7 @@ function textOn(hex) {
 const gate = new TurnGate();
 export const gateReset = (view = null, seq = null) => gate.reset(view, seq);
 export const gateBatchStart = () => gate.batchStart();
+export const gateIdle = () => gate.idle;   // tidak ada batch yang masih diputar (view = state otoritatif terakhir)
 export function gateBatchDone(view, seq) { gate.batchDone(view, seq); if (H.state) renderHand(); }
 const myPend = () => gate.turn(H.me);
 function myTurn() { return !!myPend(); }
@@ -210,10 +211,11 @@ function renderHand() {
   }));
   const rollOn = !!tp && !H.modal && !H.auto;
   $('#btnRoll').disabled = !rollOn;
+  const place = s && H.me != null ? (s.finishers ?? []).indexOf(H.me) : -1;
   $('#handHint').textContent = rollOn
     ? (tp.cardUsed ? 'Jurus sudah dipakai giliran ini. Lempar dadu!'
       : cards.some(c => JURUS[c].kind !== 'defense') ? 'Klik kartu Jurus untuk ngerjain lawan, atau langsung lempar dadu.' : '')
-    : '';
+    : place >= 0 && !s.over ? `🏖️ Kamu finis ke-${place + 1}! Tonton sampai game selesai.` : '';
 }
 
 export function onRoll() {

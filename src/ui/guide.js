@@ -120,7 +120,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
   if (on.retire) {
     const mode = settings?.retire, gens = settings?.generations;
     const rows = [];
-    if (on.all || mode === 'mati') rows.push(row('🏖️', 'Syarat Mati', 'Siapa pun yang mendarat pas di petak akhir langsung pensiun.'));
+    if (on.all || mode === 'mati') rows.push(row('🏖️', 'Syarat Mati', 'Siapa pun yang mendarat pas di petak akhir langsung pensiun (finis).'));
     if (on.all || mode === 'ringan') rows.push(row('💍', 'Syarat Ringan', `Harus sudah Nikah sebelum pensiun.`));
     if (on.all || mode === 'lengkap') rows.push(row('🏠', 'Syarat Lengkap', `Harus Nikah + Punya rumah + Tabungan minimal ${BAL.savingsMin} koin saat sampai petak akhir.`));
     if (on.all || mode !== 'mati') {
@@ -132,8 +132,8 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     if (on.all || gens > 1) {
       rows.push(row('👑', on.all ? 'Generasi (1–3)' : `${gens} generasi`, 'Pensiun sebelum generasi terakhir = belum menang: skor generasi dicatat, lalu mulai lagi dari petak 1 sebagai anakmu.'));
       rows.push(row('🎁', 'Warisan', `Anak mewarisi ${pct(BAL.inheritCoins)} koin; rumah, properti, kartu, dan utang ikut turun. Nikah dan gajian diulang.`));
-      rows.push(row('🏁', 'Akhir game', 'Game selesai saat ada yang pensiun di generasi terakhir. Pemenang = skor total tertinggi semua generasi.'));
     }
+    rows.push(row('🏁', 'Akhir game', 'Pensiun di generasi terakhir = finis: juara 1, 2, 3 menurut urutan finis. Yang sudah finis menonton (tidak dapat giliran lagi). Game selesai saat 3 pemain finis (2 pemain: 1; 3 pemain: 2), sisanya diurutkan dari skor.'));
     tabs.push({ key: 'pensiun', label: 'Pensiun & Generasi', sections: [{
       note: settings ? `Room ini: syarat ${mode === 'mati' ? 'Mati' : mode === 'ringan' ? 'Ringan' : 'Lengkap'}, ${gens} generasi.` : '', rows }] });
   }
@@ -143,7 +143,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     const w = BAL.score, when = [];
     if (on.all || settings.generations > 1) when.push('ada generasi');
     if (on.all || settings.timeLimitMin > 0) when.push(`batas waktu${settings?.timeLimitMin ? ` ${settings.timeLimitMin} menit` : ''} habis`);
-    tabs.push({ key: 'skor', label: 'Skor', sections: [{ note: `Skor menentukan pemenang saat ${when.join(' atau ')}. Ditampilkan di layar akhir.`, rows: [
+    tabs.push({ key: 'skor', label: 'Skor', sections: [{ note: `Skor mengurutkan pemain yang belum finis saat ${when.join(' atau ')}. Ditampilkan di layar akhir.`, rows: [
       row('📍', 'Posisi', `+${w.tile} per petak yang sudah dicapai.`),
       row('🏖️', 'Pensiun', `+${w.retire} tiap generasi yang pensiun.`),
       row('💰', 'Koin', `+${w.coin} per koin.`),
@@ -156,7 +156,10 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
   // ── Aturan ──
   const turn = settings ? `${settings.turnSec} detik` : 'sesuai pengaturan room';
   tabs.push({ key: 'aturan', label: 'Aturan', sections: [{ rows: [
-    row('🎯', 'Menang', on.retire && !on.all ? 'Lihat tab Pensiun & Generasi.' : `Pemain pertama yang mendarat pas di petak ${size}.`),
+    row('🎯', 'Menang', on.retire && !on.all ? 'Lihat tab Pensiun & Generasi.'
+      : `Mendarat pas di petak ${size} = finis. Game jalan terus sampai 3 pemain finis: juara 1, 2, 3 menurut urutan finis.`),
+    row('👀', 'Sudah finis', 'Bidakmu tetap di petak akhir dan kamu menonton sampai game selesai.'),
+    row('🃏', 'Kartu besar', 'Kartu Jurus yang dimainkan dan kartu Nasib tampil besar sampai ditutup (OKE). Giliran baru pindah setelah pemainnya menekan OKE atau waktunya habis.'),
     row('↩️', 'Mantul', `Kalau angka dadu melebihi ${size}, sisa langkah berjalan mundur.`),
     row('💥', 'Senggolan', `Mendarat di petak yang sudah ada bidaknya: bidak lama terdorong mundur ${SENGGOL_BACK} (kecuali di petak 1).`),
     row('🚓', 'Ditilang', 'Kehilangan 1 giliran. Tanda "ditilang" muncul di daftar pemain.'),
@@ -164,7 +167,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     row('🤝', 'Tangkis', `Orang Dalam membatalkan serangan, Ruqyah memantulkannya ke pengirim. Waktu memilih ${HOST.defendMs / 1000} detik.`),
     row('🆘', 'Kejar-kejaran', `Paling belakang dan tangan kosong: ${pct(BAL.catchupChance)} peluang dapat 1 kartu di awal giliran.`),
     row('⏱️', 'Waktu giliran', `${turn}. Kalau habis, dadu dilempar otomatis; ${HOST.afkTurns} giliran diam berturut-turut → autopilot.`),
-    ...(settings?.timeLimitMin ? [row('⌛', 'Batas waktu', `${settings.timeLimitMin} menit. Habis → pemenang dari skor.`)] : []),
+    ...(settings?.timeLimitMin ? [row('⌛', 'Batas waktu', `${settings.timeLimitMin} menit. Habis → yang sudah finis di depan, sisanya dari skor.`)] : []),
   ] }] });
 
   return tabs;

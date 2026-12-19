@@ -339,6 +339,7 @@ function enterGame(state) {
 
 function leaveGameScreen() {
   clearTimeout(autoTimer);
+  PLAYER.closeCardDialog();
   HUD.closeModal(undefined);
   HUD.setTimer(null);
   END.hideEnd();
@@ -398,6 +399,7 @@ function afterBatch(m, st) {
   HUD.setTimer(m.timerMs);
   HUD.syncDecision(view);
   if (view.over) return gameOver();
+  maybeAck();
   const pend = view.pending;
   if (auto && pend?.kind === 'turn' && pend.p === me) {
     const seq = m.seq;
@@ -407,6 +409,19 @@ function afterBatch(m, st) {
     }, 120);
   }
 }
+
+// Ruling R46: giliran saya berhenti di pending 'ack' sampai kartu Jurus/Nasib saya ditutup. Kartu masih terbuka →
+// ACK dikirim saat OKE/Esc/ketuk di luar; sudah ditutup (atau tidak pernah tampil, mis. tab tersembunyi) → sekarang.
+let ackSeq = null;
+function maybeAck() {
+  const pend = view?.pending;
+  if (!sess || screen !== 'game' || view.over || pend?.kind !== 'ack' || pend.p !== me || me == null) return;
+  if (PLAYER.cardDialogOpen() && !auto) return;
+  if (ackSeq === G.lastSeq) return;
+  ackSeq = G.lastSeq;
+  sess.intent({ type: 'ACK', p: me });
+}
+PLAYER.onCardClose(() => { if (HUD.gateIdle()) maybeAck(); });
 
 function gameOver() {
   if (screen === 'end') return;

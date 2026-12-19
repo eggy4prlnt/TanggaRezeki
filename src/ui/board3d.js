@@ -535,13 +535,15 @@ function anim(ms, step){
 
 export function focus(i){ followTarget = pawns[i] ? pawns[i].group : null; poke(); }
 
-// lompat petak demi petak sesuai daftar petak
+// lompat petak demi petak sesuai daftar petak. HOP_MS per petak di kecepatan normal (Ruling R43: 2× lebih pelan dari
+// semula 190 ms supaya langkah bisa diikuti mata); tetap dikali pengaturan kecepatan animasi lewat anim().
+export const HOP_MS = 380;
 export async function hopPath(i, path, onStep){
   const g = pawns[i].group;
   followTarget = g;
   for (const n of path){
     const from = g.position.clone(), to = tileXZ(n);
-    await anim(190, t => {
+    await anim(HOP_MS, t => {
       g.position.lerpVectors(from, to, t);
       g.position.y = TOP + Math.sin(t * Math.PI) * 0.45;
     });

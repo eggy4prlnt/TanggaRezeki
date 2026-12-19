@@ -20,7 +20,7 @@ const ROWS = [
   ['intensity', 'Intensitas Jurus', [['santai', 'Santai'], ['normal', 'Normal'], ['brutal', 'Brutal']], 'Seberapa sakit kartu serangan.'],
   ['turnSec', 'Waktu giliran', [[10, '10 dtk'], [15, '15 dtk'], [30, '30 dtk'], [60, '60 dtk']], ''],
   ['timeLimitMin', 'Batas waktu game', [[0, 'Bebas'], [30, '30 mnt'], [60, '60 mnt'], [90, '90 mnt']],
-    'Waktu habis → pemenang dari skor.'],
+    'Waktu habis → yang sudah finis di depan, sisanya dari skor.'],
 ];
 
 let H = {};

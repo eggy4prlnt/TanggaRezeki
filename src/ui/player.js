@@ -10,7 +10,7 @@ import * as B from './board3d.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
 import { describe, esc, fmtDelta } from './describe.js';
-import { JURUS, cardDesc } from '../core/cards.js';
+import { JURUS, NASIB, cardDesc } from '../core/cards.js';
 import { rand } from './runtime.js';
 import { BatchQueue } from './queue.js';
 import { toastMs, pushToast } from './toastq.js';
@@ -213,14 +213,14 @@ async function animate(ev, d, ctx, D) {
       return;
     case 'card_gain':
       SFX.play('card');
-      if (p === me && ev.card) cardFx(ev.card, 'Kartu baru!', D.settings?.intensity);
-      toastD();
+      if (p === me && ev.card) cardDialog({ kind: 'gain', card: ev.card, reason: ev.reason, actor: p, me, D });
+      else toastD();
       return sleep(p === me ? 1100 : 700);
     case 'card_play': {
       const J = JURUS[ev.card];
       SFX.play('whoosh');
-      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${D.players[ev.target]?.name ?? '?'}`, D.settings?.intensity);
-      toastD();
+      if (J) cardDialog({ kind: 'play', card: ev.card, actor: p, target: ev.target, me, D });
+      else toastD();
       if (pl.bot && J?.kind === 'attack' && rand(100) < 70) say(p, pick(LINES.attack));
       if (pl.bot && J?.kind === 'self' && rand(2)) say(p, pick(LINES.putar));
       return sleep(1500);
@@ -247,7 +247,7 @@ async function animate(ev, d, ctx, D) {
       SFX.play('dice');
       await B.rollDice3D(ev.roll, p);
       SFX.play('diceLand'); rollBadge(ev.roll);
-      toastD();
+      cardDialog({ kind: 'nasib', title: ev.title, roll: ev.roll, text: ev.text, actor: p, me, D });
       return sleep(900);
     case 'coins':
       pl.coins += ev.delta;
@@ -423,15 +423,78 @@ function chatter(p, self, others) {
   if (watchers.length && rand(100) < 55) setTimeout(() => say(pick(watchers), pick(LINES[others])), 700 * factor);
 }
 
-export function cardFx(key, caption, intensity) {
-  const J = JURUS[key], box = $('#cardfx');
-  if (!J || !box) return;
-  box.innerHTML = `<div class="fxcard stick"><div class="h" style="background:${J.color}">JURUS · ${J.tag}</div>
-    <div class="art" style="background:${J.bg}">${J.icon}</div><div class="tt">${J.name}</div><div class="ds">${cardDesc(key, intensity)}</div></div>
-    <div class="fxcap">${esc(caption)}</div>`;
-  box.classList.remove('hidden');
-  clearTimeout(cardFx.t); cardFx.t = setTimeout(() => box.classList.add('hidden'), 1600);
+// ---------- kartu besar (Ruling R44) ----------
+// Jurus dimainkan (siapa pun), Nasib diambil (siapa pun), Jurus didapat (milik sendiri) → satu kartu besar yang TIDAK
+// menutup sendiri: OKE, Esc, atau ketuk di luar. Tidak menahan animasi dan tidak menahan pemain lain. Bila beberapa
+// menumpuk, yang terbaru menggantikan (yang lama tetap ada di Riwayat). Penutupan memanggil pendengar onCardClose
+// (app: kirim ACK bila giliran saya menunggu kartunya ditutup, Ruling R46).
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const dieHtml = n => `<span class="die" aria-label="dadu ${n}">${Array.from({ length: 9 }, (_, k) =>
+  `<i${PIPS[n]?.includes(k) ? '' : ' style="visibility:hidden"'}></i>`).join('')}</span>`;
+const GAIN_WHY = { hiburan: 'Hiburan habis kena ular', jurus: 'Dapat dari petak Jurus', nasib: 'Hadiah dari kartu Nasib',
+  beli: 'Kamu beli kartu ini', jurus_catchup: 'Bonus kejar-kejaran' };
+const cdState = { open: false, stack: 0, closers: [], timer: null };
+export const cardDialogOpen = () => cdState.open;
+export const onCardClose = fn => { cdState.closers.push(fn); };
+
+export function closeCardDialog() {
+  if (!cdState.open) return;
+  cdState.open = false; cdState.stack = 0;
+  clearTimeout(cdState.timer);
+  $('#cardDlg')?.classList.add('hidden');
+  for (const fn of cdState.closers) { try { fn(); } catch (e) { console.warn('[kartu]', e); } }
 }
+
+function cardDialog(o) {
+  const box = $('#cdBox'), root = $('#cardDlg');
+  if (!box || !root || opts.instant === true || document.hidden) return;
+  const D = o.D, nm = i => (i === o.me ? 'Kamu' : D.players[i]?.name ?? '?'), who = D.players[o.actor];
+  const sw = i => `<span class="sw" style="background:${esc(D.players[i]?.color ?? '#999')}"></span>`;
+  let card, caption, hint = '';
+  if (o.kind === 'nasib') {
+    const N = NASIB.find(c => c.title === o.title);
+    card = `<div class="cdcard stick"><div class="h" style="background:#F6B51E;color:var(--ink)"><span>❓ KARTU NASIB</span><span>🎲 ${o.roll}</span></div>
+      <div class="art" style="background:#fff4cc">${N?.icon ?? '❓'}${dieHtml(o.roll)}</div>
+      <div class="tt" id="cdTitle">${esc(o.title)}</div><div class="ds">${esc(N?.text ?? '')}</div>
+      <div class="res">🎲 ${o.roll} → ${esc(o.text)}</div></div>`;
+    caption = `${sw(o.actor)}${esc(nm(o.actor))} ambil kartu Nasib`;
+    if (o.actor === o.me) hint = 'Giliran pindah setelah kamu tekan OKE.';
+  } else {
+    const J = JURUS[o.card];
+    if (!J) return;
+    const head = o.kind === 'gain' ? `🃏 KARTU BARU · ${J.tag}` : `JURUS · ${J.tag}`;
+    card = `<div class="cdcard stick"><div class="h" style="background:${J.color}"><span>${head}</span></div>
+      <div class="art" style="background:${J.bg}">${J.icon}</div>
+      <div class="tt" id="cdTitle">${esc(J.name)}</div><div class="ds">${esc(cardDesc(o.card, D.settings?.intensity))}</div></div>`;
+    if (o.kind === 'gain') {
+      caption = `Kamu dapat kartu Jurus · ${esc(GAIN_WHY[o.reason] ?? 'Kartu baru')}`;
+      hint = 'Kartunya masuk ke tanganmu.';
+    } else if (J.kind === 'self') caption = `${sw(o.actor)}${esc(nm(o.actor))} siap putar balik`;
+    else caption = `${sw(o.actor)}${esc(nm(o.actor))} → ${sw(o.target)}${esc(nm(o.target))}`;
+  }
+  if (!who) return;
+  cdState.stack = cdState.open ? cdState.stack + 1 : 0;
+  box.innerHTML = `${card}<div class="cdwho">${caption}</div>${hint ? `<div class="cdhint">${hint}</div>` : ''}
+    ${cdState.stack ? `<div class="cdmore">+${cdState.stack} kartu sebelumnya ada di 📜 Riwayat</div>` : ''}
+    <button type="button" class="stick big yellow ok" id="cdOk">OKE</button>`;
+  cdState.open = true;
+  root.classList.remove('hidden');
+  box.querySelector('#cdOk').onclick = () => closeCardDialog();
+  const prev = document.activeElement;
+  if (!prev || prev === document.body || root.contains(prev) || prev.id === 'btnRoll') box.querySelector('#cdOk').focus({ preventScroll: true });
+  clearTimeout(cdState.timer);
+  if (opts.auto) cdState.timer = setTimeout(closeCardDialog, 400);   // uji otomatis: tutup sendiri
+}
+
+// Ketuk di luar kartu / Esc menutup. Esc hanya bila tidak ada modal keputusan di atasnya.
+document.addEventListener('pointerdown', e => {
+  if (cdState.open && e.target === $('#cardDlg')) closeCardDialog();
+});
+document.addEventListener('keydown', e => {
+  if (!cdState.open || e.key !== 'Escape' || !$('#modal')?.classList.contains('hidden')) return;
+  e.preventDefault();
+  closeCardDialog();
+});
 
 let confettiFn = null;
 import('https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/+esm').then(m => { confettiFn = m.default; }).catch(() => {});
