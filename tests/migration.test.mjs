@@ -869,3 +869,35 @@ test('round 4: host probe — a late settle from a batch abandoned at the 30 s c
     assert.equal(calls.length, 4, `no new batch while batch 2 is in flight (${calls.map(c => c.at).join(',')})`);
   });
 });
+
+test('final review #3: old host returning after >120 s (stale host save) rejoins its seat via the saved seat token', () => {
+  const w = makeWorld();
+  const { A, B } = w.people;
+  startGame(w);
+  const saved = A.storage.get(clientKey(CODE));
+  assert.ok(saved?.token, 'host saves a player token for its own seat during the game');
+  assert.deepEqual([saved.seat, saved.hostGen, saved.token], [0, 0, A.host.seats[0].token]);
+  closeHostTab(A);
+  w.clock.advance(25_000);
+  assert.equal(B.host.hostGen, 1);
+  w.clock.advance(HOST.staleMs + 10_000);                 // tab host lama dibuka lagi > 120 detik kemudian
+  assert.equal(HostSession.savedSnapshot({ storage: A.storage, clock: w.clock }), null, 'stale host save discarded');
+  assert.ok(A.storage.get(clientKey(CODE))?.token, 'seat token survives the stale save cleanup');
+  // Kode/link biasa (tanpa token eksplisit): ClientSession memakai token tersimpan.
+  const c = new ClientSession({ connect: A.connect, storage: A.storage, clock: w.clock });
+  c.join({ code: CODE, name: 'Ani', avatar: '😎' });
+  w.clock.advance(3_000);
+  assert.equal(c.status, 'connected');
+  assert.equal(c.seat, 0, 'back on the old host seat');
+  assert.equal(c.hostGen, 1);
+  assert.equal(B.host.state.players[0].autopilot, false, 'autopilot off once the old host is back');
+});
+
+test('host seat token is removed when the game ends or the room is closed', () => {
+  const w = makeWorld();
+  const { A } = w.people;
+  startGame(w);
+  assert.ok(A.storage.get(clientKey(CODE)));
+  A.host.close();
+  assert.equal(A.storage.get(clientKey(CODE)), null);
+});

@@ -24,6 +24,9 @@ export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DEC
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // tanpa I, O, 0, 1
 
+// Simpanan token kursi per room di browser ini (klien biasa, dan host untuk kursinya sendiri — spec §6.6).
+export const clientKey = code => 'tr.client.v1.' + code;
+
 export function newRoomCode(rand) {
   let s = '';
   for (let i = 0; i < 6; i++) s += CODE_ALPHABET[rand(CODE_ALPHABET.length)];

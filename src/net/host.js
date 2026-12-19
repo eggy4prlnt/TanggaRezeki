@@ -10,7 +10,7 @@
 //   selesai, keputusan lain diberi TIMEOUT.
 // - PING tiap 2 detik; kursi yang diam 20 detik dianggap putus (autopilot saat gilirannya).
 import { VERSION } from '../config.js';
-import { MSG, REJECT, PLAYER_ACTIONS, newRoomCode, newToken } from './protocol.js';
+import { MSG, REJECT, PLAYER_ACTIONS, newRoomCode, newToken, clientKey } from './protocol.js';
 import { createGame } from '../core/state.js';
 import { apply, RuleError } from '../core/engine.js';
 import { chooseAction } from '../core/bot.js';
@@ -225,6 +225,7 @@ export class HostSession {
     if (this.disposed) return;
     for (const c of [...this.conns]) { c.dead = true; c.conn.send({ type: MSG.END, reason }); c.conn.close(); }
     this.storage.remove(STORAGE_KEY);
+    this.storage.remove(clientKey(this.code));
     this._emit('end', { reason });
     this.dispose();
   }
@@ -519,6 +520,7 @@ export class HostSession {
     this._clear('timer');
     this._clear('limitTimer');
     this.storage.remove(STORAGE_KEY);
+    this.storage.remove(clientKey(this.code));
     this._emit('end', { reason: 'over', result: this._state.result });
   }
 
@@ -603,7 +605,17 @@ export class HostSession {
   _persist() {
     const snap = this.snapshot();
     this.storage.set(STORAGE_KEY, snap);
+    this._saveSeatToken();
     return snap;
+  }
+
+  // Final review #3 / spec §6.6: token kursi host disimpan seperti token klien, jadi host lama yang kembali kapan
+  // pun (juga setelah simpanan host basi > 120 detik dibuang) bisa masuk lagi ke kursinya lewat kode/link.
+  _saveSeatToken() {
+    const seat = this.seats[this.hostSeat];
+    if (!this._state || this._state.over || !seat?.token) { this.storage.remove(clientKey(this.code)); return; }
+    this.storage.set(clientKey(this.code), { token: seat.token, seat: this.hostSeat, hostGen: this.hostGen,
+      name: seat.name, avatar: seat.avatar });
   }
 
   // Cadangan: manusia tersambung (bukan host), urut waktu gabung, paling banyak 2.

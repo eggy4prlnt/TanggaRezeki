@@ -21,7 +21,7 @@
 // transport-memory / transport-peer). Boleh melempar/menolak bila host tidak ada. Transport boleh memanggil
 // `onAnswer()` saat server signaling menjawab bahwa ID tujuan ada (koneksi masih dibuka).
 import { VERSION } from '../config.js';
-import { MSG } from './protocol.js';
+import { MSG, clientKey } from './protocol.js';
 import { takeoverDelayMs, slowTakeoverDelayMs, nextHostGen } from './migration-timing.js';
 
 export const CLIENT = {
@@ -38,7 +38,7 @@ export const CLIENT = {
                         // dijawab, pembukaan koneksi (ICE, mungkin TURN relay) tidak dibatasi di sini.
 };
 
-export const clientKey = code => 'tr.client.v1.' + code;
+export { clientKey } from './protocol.js';
 
 const TIMERS = ['attemptTimer', 'retryTimer', 'deadlineTimer', 'watchTimer', 'migrateTimer', 'takeoverTimer', 'slowTimer',
   'probeTimer'];
