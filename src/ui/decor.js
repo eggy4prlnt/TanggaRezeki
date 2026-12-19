@@ -398,6 +398,7 @@ export function buildWorld(scene, board, tileXZ){
     const box3 = new THREE.Box3().setFromObject(g);
     const sg = sign(ph.building, ph.color); sg.position.set(x, box3.max.y + 0.45, z); scene.add(sg);
     g.traverse(o => {
+      if (o.userData.flag || o.userData.rock || o.userData.swing) o.userData.anim = true;   // tidak digabung (merge3d)
       if (o.userData.flag) upd.push(t => { o.rotation.y = Math.sin(t * 2.2) * 0.25; });
       if (o.userData.rock) upd.push(t => { o.rotation.x = Math.sin(t * 1.6) * 0.15; });
       if (o.userData.swing) upd.push(t => { o.rotation.z = Math.sin(t * 1.8) * 0.35; });
@@ -436,18 +437,18 @@ export function buildWorld(scene, board, tileXZ){
   });
 
   // gerobak bakso keliling di jalan
-  const cart = gerobakBakso(); cart.userData.tip = 'Gerobak bakso keliling. Cuma hiasan, tapi bikin lapar 🍜'; scene.add(shadows(cart));
+  const cart = gerobakBakso(); cart.userData.anim = true; cart.userData.tip = 'Gerobak bakso keliling. Cuma hiasan, tapi bikin lapar 🍜'; scene.add(shadows(cart));
   upd.push(t => { const q = lane.at(t * 0.5); cart.position.set(q.x + q.tz * 0.25, G, q.z - q.tx * 0.25); cart.rotation.y = Math.atan2(q.tx, q.tz); });
 
   // bendera merah putih di sudut depan
   [[ex + 2.6, ez + 2.6], [-ex - 2.7, ez + 2.7]].forEach(([x, z]) => {
     const f = flagPole(1.4); at(f, x, G, z); scene.add(shadows(f));
-    f.traverse(o => { if (o.userData.flag) upd.push(t => { o.rotation.y = Math.sin(t * 2.5 + x) * 0.3; }); });
+    f.traverse(o => { if (o.userData.flag) o.userData.anim = true; if (o.userData.flag) upd.push(t => { o.rotation.y = Math.sin(t * 2.5 + x) * 0.3; }); });
   });
 
   // awan
   const clouds = [], cw = Rx + 2;
-  for (let i = 0; i < 7 + Math.round((board.cols - 10) / 2); i++){ const c = cloud(); c.position.set(-cw + i * 5, 7.5 + Math.random() * 2.5, -ez - 12 + Math.random() * 5); c.scale.setScalar(0.8 + Math.random() * 0.6); scene.add(c); clouds.push(c); detail.push(c); }
+  for (let i = 0; i < 7 + Math.round((board.cols - 10) / 2); i++){ const c = cloud(); c.position.set(-cw + i * 5, 7.5 + Math.random() * 2.5, -ez - 12 + Math.random() * 5); c.scale.setScalar(0.8 + Math.random() * 0.6); c.userData.anim = true; scene.add(c); clouds.push(c); detail.push(c); }
   upd.push((t, dt) => clouds.forEach((c, i) => { c.position.x += dt * (0.25 + i * 0.03); if (c.position.x > cw) c.position.x = -cw; }));
 
   // ── hiasan petak khusus ──
@@ -457,6 +458,7 @@ export function buildWorld(scene, board, tileXZ){
     g.userData.tile = n;
     for (let i = 0; i < 3; i++){ const card = ol(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.42), cardMat[i]), [1.08, 1.6, 1.06]); card.position.y = i * 0.045; card.rotation.y = (i - 1) * 0.25; g.add(card); }
     g.position.set(c.x + 0.24, c.y + 0.02, c.z - 0.24);
+    g.children[2].userData.anim = true;                               // kartu teratas naik-turun
     shadows(g); scene.add(g);
     upd.push(t => { g.children[2].position.y = 0.09 + Math.max(0, Math.sin(t * 2 + k)) * 0.06; });
   });
