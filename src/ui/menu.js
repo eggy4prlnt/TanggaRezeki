@@ -1,5 +1,6 @@
-// menu.js — menu utama: nama (disimpan lokal), avatar + warna, Buat Room, Gabung Room (kode, password bila diminta),
-// Main Lawan Bot (jumlah bot + mode), Panduan, Pengaturan. Membuka `?room=KODE` langsung mengisi form gabung.
+// menu.js — menu utama dua langkah (R26). Langkah 1: pilih 🏠 Buat Room / 🚪 Gabung Room (+ lawan bot, Panduan,
+// Pengaturan). Langkah 2: profil (nama disimpan lokal, avatar + warna) lalu konfirmasi; Gabung juga meminta kode room
+// (dan password bila diminta host). Membuka `?room=KODE` langsung ke langkah Gabung dengan kode terisi.
 // Tidak ada logika aturan/jaringan di sini: tombol memanggil handler dari app.js.
 import { COLORS } from '../net/host.js';
 import { CODE_ALPHABET } from '../net/protocol.js';
@@ -20,6 +21,8 @@ export const PRESET_NOTE = {
 
 let H = {};
 let bots = 3, preset = 'normal';
+let step = 'main';        // 'main' | 'create' | 'join' | 'bot'
+let lastForm = null;      // langkah form terakhir yang dikirim: pesan galat (mis. ditolak host) kembali ke sana
 
 // Profil pemain saat ini (nama dibersihkan, dipotong 14 huruf).
 export function profile() {
@@ -40,18 +43,21 @@ export function initMenu(handlers, { roomCode } = {}) {
   $('#inName').value = prof.name;
   $('#inName').onchange = () => profile();
   renderPickers();
-  if (roomCode) $('#inCode').value = roomCode;
   $('#inCode').oninput = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
-  $('#btnCreate').onclick = () => { error(''); H.onCreate?.(profile()); };
-  $('#joinForm').onsubmit = e => {
+  $('#btnChooseCreate').onclick = () => { error(''); view('create'); };
+  $('#btnChooseJoin').onclick = () => { error(''); view('join'); };
+  $('#btnFormBack').onclick = () => { error(''); lastForm = null; view('main'); };
+  $('#menuForm').onsubmit = e => {
     e.preventDefault();
+    if (step === 'create') { error(''); lastForm = 'create'; H.onCreate?.(profile()); return; }
     const code = cleanCode($('#inCode').value);
     if (!code) { error('Kode room harus 6 huruf/angka, contoh: ABC234.'); $('#inCode').focus(); return; }
     error('');
+    lastForm = 'join';
     H.onJoin?.(profile(), code, $('#inPass').value);
   };
-  $('#btnBotMode').onclick = () => view('bot');
-  $('#btnBotBack').onclick = () => view('main');
+  $('#btnBotMode').onclick = () => { error(''); view('bot'); };
+  $('#btnBotBack').onclick = () => { error(''); view('main'); };
   $('#btnMenuGuide').onclick = () => H.onGuide?.();
   $('#btnMenuSettings').onclick = () => H.onSettings?.();
   // sub-menu lawan bot
@@ -67,6 +73,7 @@ export function initMenu(handlers, { roomCode } = {}) {
   });
   $('#presetNote').textContent = PRESET_NOTE[preset];
   $('#btnStart').onclick = () => H.onBot?.(profile(), { bots, preset });
+  if (roomCode) { $('#inCode').value = roomCode; lastForm = 'join'; view('join'); } else view('main');
 }
 
 function renderPickers() {
@@ -88,10 +95,33 @@ function renderPickers() {
   av.style.setProperty('--c', prof.color);
 }
 
+const CARD = { main: '#menuMain', create: '#menuForm', join: '#menuForm', bot: '#menuBot' };
+const focusFirst = el => { try { el?.focus({ preventScroll: true }); } catch {} };
+
+// Tampilkan satu langkah menu. Kotak profil dan pesan galat ikut pindah ke kartu yang tampil.
 export function view(which) {
-  $('#menuMain').classList.toggle('hidden', which !== 'main');
-  $('#menuBot').classList.toggle('hidden', which !== 'bot');
+  if (!CARD[which]) which = 'main';
+  const prev = step;
+  step = which;
+  for (const sel of new Set(Object.values(CARD))) $(sel).classList.toggle('hidden', sel !== CARD[which]);
+  const card = $(CARD[which]);
+  const pslot = card.querySelector('.profile-slot');
+  $('#profileBox').classList.toggle('hidden', !pslot);
+  if (pslot) pslot.appendChild($('#profileBox'));
+  (card.querySelector('.msg-slot') ?? card).appendChild($('#menuMsg'));
+  if (which === 'create' || which === 'join') {
+    const join = which === 'join';
+    $('#formTitle').textContent = join ? '🚪 Gabung Room' : '🏠 Buat Room';
+    $('#codeFld').classList.toggle('hidden', !join);
+    $('#btnJoin').classList.toggle('hidden', !join);
+    $('#btnCreate').classList.toggle('hidden', join);
+  }
+  if (prev === which) return;
+  if (which === 'join') focusFirst(cleanCode($('#inCode').value) ? $('#inName') : $('#inCode'));
+  else if (which === 'create') focusFirst($('#inName'));
+  else if (which === 'main' && prev !== 'main') focusFirst(prev === 'join' ? $('#btnChooseJoin') : prev === 'bot' ? $('#btnBotMode') : $('#btnChooseCreate'));
 }
+export const currentStep = () => step;
 
 // Pesan galat/penolakan di bawah form gabung ('' = sembunyikan).
 export function error(text) {
@@ -107,10 +137,12 @@ export function askPassword() {
   $('#inPass').focus();
 }
 
+// Kembali ke menu. Belum sempat masuk room (gagal/batal buat atau gabung, ditolak host): ke langkah form terakhir
+// supaya bisa langsung coba lagi. Setelah sempat masuk room (hide() dipanggil): ke langkah 1.
 export function show(msg = '') {
   $('#menu').classList.remove('hidden');
-  view('main');
+  view(lastForm ?? 'main');
   error(msg);
 }
-export function hide() { $('#menu').classList.add('hidden'); }
+export function hide() { $('#menu').classList.add('hidden'); lastForm = null; }
 export const setCode = code => { $('#inCode').value = code ?? ''; };

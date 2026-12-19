@@ -15,14 +15,14 @@
 //     PNG disimpan ke tools/out/online/share.png.
 //  7. Main Lagi → semua kembali ke lobby yang sama dengan pengaturan sama.
 //  8. Host menutup tab di lobby → klien mendapat "Host tidak bisa dihubungi. Game berakhir." setelah ±60 s.
-// Pakai: node tools/online-check.mjs [--url=http://localhost:5180/] [--out=tools/out/online] [--skip-ended]
+// Pakai: node tools/online-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/online] [--skip-ended]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/';
+const BASE = opt.url || 'http://localhost:5180/main.html';
 const OUT = resolve(opt.out || 'tools/out/online');
 const W = 1600, H = 900, FPS = +(opt.fps || 1);
 mkdirSync(OUT, { recursive: true });
@@ -176,6 +176,12 @@ async function main() {
   // ---------- 1. menu, buat room, gabung lewat link ----------
   await A.go(url());
   await A.shot('01-menu.png');
+  // Menu dua langkah (R26): langkah 1 hanya pilihan; Buat Room → profil + konfirmasi.
+  const shown = sel => `!document.querySelector('${sel}').classList.contains('hidden')`;
+  check('menu step 1: Buat/Gabung choice shown, form hidden', await A.ev(`${shown('#menuMain')} && !(${shown('#menuForm')})`));
+  await A.ev(`document.querySelector('#btnChooseCreate').click()`);
+  check('menu step 2a: profile + Buat room button, no code field', await A.ev(
+    `${shown('#menuForm')} && ${shown('#btnCreate')} && !!document.querySelector('#menuForm #inName') && document.querySelector('#codeFld').classList.contains('hidden')`));
   await A.ev(`(() => { document.querySelector('#inName').value = 'Yuyun'; document.querySelectorAll('#avatarRow button')[1].click();
     document.querySelectorAll('#colorRow button')[3].click(); document.querySelector('#btnCreate').click(); })()`);
   let t = Date.now();
@@ -187,13 +193,13 @@ async function main() {
 
   const joinAs = async (P, name, extra = '') => {
     await P.go(BASE + `?room=${code}&dev=1&fps=${FPS}${extra}`);
-    const pre = await P.ev(`document.querySelector('#inCode').value`);
+    const pre = await P.ev(`${shown('#menuForm')} && ${shown('#btnJoin')} && ${shown('#codeFld')} && document.querySelector('#inCode').value`);
     await P.ev(`(() => { document.querySelector('#inName').value = '${name}'; document.querySelector('#btnJoin').click(); })()`);
     return pre;
   };
   t = Date.now();
   const preB = await joinAs(B, 'Budi');
-  check('?room=CODE pre-fills the join form', preB === code, preB);
+  check('?room=CODE opens step 2b (Gabung) with the code filled in', preB === code, preB);
   const okB = await B.until(`window.__game.screen === 'lobby'`, 45000);
   check('B joins via link → lobby', !!okB, `${((Date.now() - t) / 1000).toFixed(1)} s`);
   await joinAs(C, 'Cici');
@@ -203,6 +209,7 @@ async function main() {
   await joinAs(D, 'Budi');
   const rej1 = await D.until(`(() => { const m = document.querySelector('#menuMsg'); return !m.classList.contains('hidden') && m.textContent; })()`, 45000);
   check('reject nama_dipakai message', rej1 === 'Nama itu sudah dipakai di room ini', rej1);
+  check('after reject the Gabung form stays open with the code', await D.ev(`${shown('#menuForm')} && ${shown('#btnJoin')} && document.querySelector('#inCode').value === '${code}'`));
   await D.shot('02-reject-name.png');
 
   // Host: preset, properti, password, bot
@@ -385,7 +392,7 @@ async function main() {
     return { copied, toast: document.querySelector('#toasts')?.textContent }; })()`);
   let file2 = null;
   for (let i = 0; i < 120 && !file2; i++) { await sleep(250); file2 = newDL(before7); }
-  check('📤 Bagikan fallback: download + link copied + toast', !!file2 && fb.copied[0] === BASE && /Gambar tersimpan, link disalin/.test(fb.toast || ''),
+  check('📤 Bagikan fallback: download + link copied + toast', !!file2 && fb.copied[0] === new URL('./', BASE).href && /Gambar tersimpan, link disalin/.test(fb.toast || ''),
     `${file2} copied=${JSON.stringify(fb.copied)} toast="${fb.toast}"`);
   await NEW.shot('14-share-toast.png');
   // PNG langsung dari renderShareCard → tools/out/online/share.png
@@ -404,7 +411,7 @@ async function main() {
     const players = C.map((c, i) => ({ name: i === 3 ? 'Namanya Panjang Sekali Banget Pokoknya' : 'Pemain ' + (i + 1), avatar: A[i], color: c }));
     const blob = await renderShareCard({ ranking: players.map((_, p) => ({ p, total: 900 - p * 61 })), players, settings: PRESETS.seumur,
       awards: [0, 3, 5, 9].map((p, k) => ({ p, title: ['Korban Pinjol Sejati', 'Raja Orang Dalam', 'Dukun Kampung', 'Juragan Kos'][k], why: 'contoh alasan ' + k })),
-      date: new Date(), link: location.origin + location.pathname });
+      date: new Date(), link: new URL('./', location.href).href });
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = ''; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode(...buf.subarray(i, i + 8192)); return btoa(s); })()`);
   writeFileSync(join(OUT, 'share-10.png'), Buffer.from(b64b, 'base64'));

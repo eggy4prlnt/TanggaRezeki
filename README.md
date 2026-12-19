@@ -6,8 +6,9 @@ Three.js dan PeerJS diambil dari CDN; pemain saling tersambung langsung (WebRTC)
 
 ## Cara main singkat
 
-1. Isi nama, pilih avatar dan warna. **Buat Room** → bagikan link (tombol SALIN LINK) ke teman. Teman membuka link,
-   lalu **Gabung Room**. Atau **Main Lawan Bot** untuk main sendiri.
+1. Menu awal punya dua pilihan: **🏠 Buat Room** atau **🚪 Gabung Room**. Buat Room → isi nama, avatar, warna →
+   bagikan link (tombol SALIN LINK) ke teman. Teman membuka link: form Gabung langsung terbuka dengan kodenya, tinggal
+   isi nama lalu **GABUNG**. Atau **🤖 Main lawan bot** untuk main sendiri.
 2. Di lobby, host memilih preset (**🏃 Kilat**, **🎲 Normal**, **🏠 Seumur Hidup**) atau mengatur sendiri, menambah bot,
    lalu menekan **MULAI**.
 3. Di giliranmu: boleh pakai 1 kartu Jurus dulu (maks. 3 di tangan), lalu **LEMPAR DADU**. Tangga naik, ular turun,
@@ -27,8 +28,9 @@ Butuh Node.js hanya untuk server statis dan tes (tidak ada dependensi `npm insta
 npx http-server -p 5173 -c-1
 ```
 
-Buka <http://localhost:5173/>. Untuk main online di satu komputer, buka beberapa jendela (atau profil browser
-berbeda, karena token kursi disimpan di localStorage). Mode pengembang: tambahkan `?dev=1` di URL.
+Buka <http://localhost:5173/> untuk halaman depan (landing); game-nya ada di <http://localhost:5173/main.html>.
+Link lama `/?room=KODE` (dan parameter pengembang) otomatis diteruskan ke `main.html`. Untuk main online di satu komputer, buka beberapa jendela (atau profil browser
+berbeda, karena token kursi disimpan di localStorage). Mode pengembang: tambahkan `?dev=1` di URL `main.html`.
 
 ## Menjalankan tes
 
@@ -41,7 +43,7 @@ Pemeriksaan browser (butuh Edge/Chrome terpasang dan server statis di port 5180:
 
 | Perintah | Isi |
 |---|---|
-| `node tools/smoke.mjs "http://localhost:5180/?dev=1&auto=1&preset=kilat" tools/out/kilat.png --until=#end` | satu game otomatis (1 autopilot + 9 bot) sampai layar akhir; gagal bila ada error halaman. Preset `normal` / `seumur` juga. |
+| `node tools/smoke.mjs "http://localhost:5180/main.html?dev=1&auto=1&preset=kilat" tools/out/kilat.png --until=#end` | satu game otomatis (1 autopilot + 9 bot) sampai layar akhir; gagal bila ada error halaman. Preset `normal` / `seumur` juga. |
 | `node tools/guide-check.mjs` | Panduan Simbol di menu, Kilat, Seumur Hidup + sorot petak properti & KPR |
 | `node tools/online-check.mjs` | 4 browser lewat PeerJS sungguhan: gabung, tolak, refresh, pindah host, layar akhir, Main Lagi |
 | `node tools/ten-check.mjs` | 10 kursi: 1 host + 4 klien (5 browser, PeerJS sungguhan) + 5 bot, Kilat, sampai layar akhir, dan mengukur durasinya |
@@ -49,11 +51,11 @@ Pemeriksaan browser (butuh Edge/Chrome terpasang dan server statis di port 5180:
 ## Deploy ke GitHub Pages
 
 1. Push repo ini ke GitHub (mis. `git remote add origin https://github.com/<akun>/tangga-rezeki.git`, lalu
-   `git push -u origin main`). File game ada di root: `index.html`, `style.css`, `src/`.
+   `git push -u origin main`). Di root: `index.html` (halaman depan), `landing.css`, `landing.js`, `assets/landing/` (screenshot), dan game: `main.html`, `style.css`, `src/`.
 2. Di GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, pilih branch `main`
    dan folder **`/ (root)`**, lalu **Save**.
-3. Tunggu 1–2 menit; game ada di `https://<akun>.github.io/tangga-rezeki/`. Link room
-   (`…/?room=KODE`) bisa langsung dibagikan.
+3. Tunggu 1–2 menit; halaman depan ada di `https://<akun>.github.io/tangga-rezeki/`, game di `…/main.html`.
+   Link room (`…/main.html?room=KODE`) bisa langsung dibagikan; link lama `…/?room=KODE` tetap jalan (diteruskan).
 
 Tidak ada langkah build. Folder `preview/`, `docs/`, `sim/`, `tests/`, `tools/` ikut ter-upload tapi tidak dipakai game.
 Setiap rilis yang mengubah protokol: naikkan `VERSION` di `src/config.js` supaya pemain dengan versi lama ditolak

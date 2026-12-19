@@ -103,7 +103,7 @@ test('R20: end screen and share image agree — 1-gen retiree is #1 on both, tag
   const { apply } = await import('../src/core/engine.js');
   const { game, seqRand } = await import('./helpers.mjs');
   const { shareData, endHeadline } = await import('../src/ui/endscreen.js');
-  globalThis.location ??= { origin: 'https://x.id', pathname: '/' };
+  globalThis.location ??= { origin: 'https://x.id', pathname: '/main.html', href: 'https://x.id/main.html' };
   const s = game({ settings: { generations: 1, rezeki: 'sedang', retire: 'ringan' },
     players: [{ pos: 98, married: true, name: 'Ani' }, { pos: 20, coins: 5000, name: 'Budi' }] });
   const { state } = apply(s, { type: 'ROLL', p: 0 }, seqRand([1, 99]));
