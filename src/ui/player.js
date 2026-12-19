@@ -10,7 +10,7 @@ import * as B from './board3d.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
 import { describe, esc, fmtDelta } from './describe.js';
-import { JURUS } from '../core/cards.js';
+import { JURUS, cardDesc } from '../core/cards.js';
 import { rand } from './runtime.js';
 import { BatchQueue } from './queue.js';
 
@@ -211,13 +211,13 @@ async function animate(ev, d, ctx, D) {
       return;
     case 'card_gain':
       SFX.play('card');
-      if (p === me && ev.card) cardFx(ev.card, 'Kartu baru!');
+      if (p === me && ev.card) cardFx(ev.card, 'Kartu baru!', D.settings?.intensity);
       toastD();
       return sleep(p === me ? 1100 : 700);
     case 'card_play': {
       const J = JURUS[ev.card];
       SFX.play('whoosh');
-      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${D.players[ev.target]?.name ?? '?'}`);
+      if (J) cardFx(ev.card, J.kind === 'self' ? `${pl.name} siap putar balik` : `${pl.name} → ${D.players[ev.target]?.name ?? '?'}`, D.settings?.intensity);
       toastD();
       if (pl.bot && J?.kind === 'attack' && rand(100) < 70) say(p, pick(LINES.attack));
       if (pl.bot && J?.kind === 'self' && rand(2)) say(p, pick(LINES.putar));
@@ -413,11 +413,11 @@ function chatter(p, self, others) {
   if (watchers.length && rand(100) < 55) setTimeout(() => say(pick(watchers), pick(LINES[others])), 700 * factor);
 }
 
-export function cardFx(key, caption) {
+export function cardFx(key, caption, intensity) {
   const J = JURUS[key], box = $('#cardfx');
   if (!J || !box) return;
   box.innerHTML = `<div class="fxcard stick"><div class="h" style="background:${J.color}">JURUS · ${J.tag}</div>
-    <div class="art" style="background:${J.bg}">${J.icon}</div><div class="tt">${J.name}</div><div class="ds">${J.desc}</div></div>
+    <div class="art" style="background:${J.bg}">${J.icon}</div><div class="tt">${J.name}</div><div class="ds">${cardDesc(key, intensity)}</div></div>
     <div class="fxcap">${esc(caption)}</div>`;
   box.classList.remove('hidden');
   clearTimeout(cardFx.t); cardFx.t = setTimeout(() => box.classList.add('hidden'), 1600);

@@ -428,6 +428,7 @@ function setupBoard(state) {
     boardKey = key;
     B.resetCam();
   }
+  GL.setRoom(state.settings);
   B.setupPawns(state.players, $('#labels'));
   PLAYER.reset(state);
 }
@@ -522,6 +523,7 @@ function leaveToMenu(msg = '') {
   LOBBY.hideLobby();
   hideOverlay();
   screen = 'menu';
+  GL.setRoom(null);
   lastLobby = null; waitLobby = false; lobbyAfterOver = false; hostSeatSeen = null; hostGenSeen = null;
   setUrl(null);
   MENU.show(msg);

@@ -206,7 +206,8 @@ button.stick:disabled{opacity:.5;cursor:default}
 /* ===== Panduan Simbol ===== */
 #guide{position:fixed;inset:0;display:grid;place-items:center;background:rgba(29,35,64,.4);z-index:40}
 .gbox{width:min(620px,95vw);max-height:88vh}
-.gtabs button{font-size:13px;padding:8px 4px}
+.gtabs{flex-wrap:wrap}
+.gtabs button{font-size:13px;padding:8px 6px;flex:1 0 auto;border-top:3px solid var(--ink);margin-top:-3px}
 .gbody{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:58vh;padding-right:4px}
 .gbody h3{margin:8px 0 2px;font-size:14px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;color:#5a6286}
 .g-row{display:flex;gap:10px;align-items:flex-start;padding:6px 8px;border:2px solid #e4e8f2;border-radius:12px}

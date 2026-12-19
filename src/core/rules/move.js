@@ -8,6 +8,7 @@ import { rezekiOn, paySalary, gain, pay, addDebt, isPinjolSnake, sogokCost } fro
 
 export const MAX_DEPTH = 4;      // depth 0..4 → paling banyak 5 petak berantai dalam satu giliran
 export const PAUSED = 'paused';  // resolveTile berhenti menunggu keputusan pemain (pending sudah diisi)
+export const SENGGOL_BACK = 2;  // senggolan: bidak lama mundur sejauh ini (tidak berlaku di petak 1)
 
 // Urutan langkah di satu petak. Keputusan pemain menunda resolveTile; kelanjutannya disimpan sebagai
 // data `then = { step, p, depth }` lalu dilanjutkan lewat resolveTile(..., then.depth, then.step).
@@ -165,7 +166,7 @@ export function applyNasib(state, p, rand, ev) {
 export function senggol(state, p, ev) {
   const tile = state.players[p].pos;
   if (tile <= 1) return;
-  const to = Math.max(1, tile - 2);
+  const to = Math.max(1, tile - SENGGOL_BACK);
   state.players.forEach((q, i) => {
     if (i === p || q.pos !== tile) return;
     q.pos = to;

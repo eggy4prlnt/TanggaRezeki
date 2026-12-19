@@ -771,3 +771,5 @@ function setupHover(){
 
 // alat uji (hanya dipakai lewat #dev): atur kamera langsung
 export function setView(px, py, pz, tx = 0, ty = 0, tz = 0){ follow = false; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); }
+// alat uji (hanya dipakai lewat #dev): posisi layar (px) tengah petak n, untuk menyorot petak dengan mouse sungguhan
+export function tileScreen(n){ const v = tileXZ(n).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }

@@ -34,3 +34,14 @@ test('BAL', () => {
   assert.deepEqual(BAL.startCoins, { sedikit: 20, sedang: 40, banyak: 70 });
   assert.equal(BAL.housePrice, 60); assert.equal(BAL.catchupChance, 0.5); assert.equal(BAL.score.retire, 100);
 });
+
+test('cardDesc: angka Santet/Pinjol mengikuti intensitas; kartu lain sama dengan desc', async () => {
+  const { cardDesc, effectValues, JURUS } = await import('../src/core/cards.js');
+  for (const lvl of ['santai', 'normal', 'brutal']) {
+    const fx = effectValues(lvl);
+    assert.match(cardDesc('SANTET', lvl), new RegExp(`mundur ${fx.santet} petak`));
+    assert.match(cardDesc('PINJOL', lvl), new RegExp(`mundur ${fx.pinjol}\\.`));
+    assert.equal(cardDesc('TILANG', lvl), JURUS.TILANG.desc);
+  }
+  assert.equal(cardDesc('SANTET'), JURUS.SANTET.desc);   // bawaan = Normal
+});

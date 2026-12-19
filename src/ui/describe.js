@@ -1,6 +1,6 @@
 // describe.js — teks tampilan (murni, tanpa DOM): event → toast + baris riwayat, ringkasan pemain untuk HUD,
 // format waktu/koin. Tidak ada aturan main di sini; semua angka dibaca dari event, state, atau konstanta inti.
-import { JURUS, NASIB, effectValues } from '../core/cards.js';
+import { JURUS, NASIB, effectValues, cardDesc } from '../core/cards.js';
 import { BAL } from '../core/balance.js';
 import { phaseOf } from '../core/boards.js';
 import { boardOf } from '../core/state.js';
@@ -64,7 +64,7 @@ export function describe(ev, ctx) {
       const who = ev.p === ctx.me ? 'Kamu dapat' : `${name} dapat`;
       const why = CARD_REASON[ev.reason] ?? 'Dapat kartu';
       return J
-        ? out(`🃏 ${who} Jurus`, `${J.icon} ${J.name}: ${J.desc}`, 'jur', `${who} kartu ${J.name} (${why.toLowerCase()}).`)
+        ? out(`🃏 ${who} Jurus`, `${J.icon} ${J.name}: ${cardDesc(ev.card, ctx.state?.settings?.intensity)}`, 'jur', `${who} kartu ${J.name} (${why.toLowerCase()}).`)
         : out(`🃏 ${who} Jurus`, `${why}. (kartunya rahasia)`, 'jur', `${who} kartu Jurus (${why.toLowerCase()}).`);
     }
     case 'card_play': {

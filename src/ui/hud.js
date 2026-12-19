@@ -1,7 +1,7 @@
 // hud.js — HUD layar permainan: daftar pemain, tangan kartu, timer giliran, tombol LEMPAR DADU, dan modal
 // keputusan (layar akhir: endscreen.js). Semua isi dibaca dari state tersaring sesi; aksi dikirim lewat
 // `send(action)` yang disuntikkan app. Kartu lawan tidak pernah ditampilkan (state hanya memuat jumlahnya).
-import { JURUS } from '../core/cards.js';
+import { JURUS, cardDesc } from '../core/cards.js';
 import { validTargets } from '../core/rules/jurus.js';
 import { esc, meTag, fmtClock, playerInfo, decisionInfo, viewForTargets } from './describe.js';
 import * as SFX from './sfx.js';
@@ -74,8 +74,8 @@ function renderHand() {
     const J = JURUS[c], b = document.createElement('button');
     b.className = 'card stick' + (J.kind !== 'defense' ? ' usable' : '');
     b.innerHTML = `<div class="h" style="background:${J.color}">JURUS · ${J.tag}</div><div class="art" style="background:${J.bg}">${J.icon}</div>
-      <div class="tt">${J.name}</div><div class="ds">${J.desc}</div>`;
-    b.setAttribute('aria-label', `Kartu ${J.name}: ${J.desc}`);
+      <div class="tt">${J.name}</div><div class="ds">${cardDesc(c, s?.settings?.intensity)}</div>`;
+    b.setAttribute('aria-label', `Kartu ${J.name}: ${cardDesc(c, s?.settings?.intensity)}`);
     b.disabled = J.kind === 'defense' ? !!H.modal : !canPlay;
     b.onclick = () => onCard(c);
     return b;
@@ -110,7 +110,7 @@ async function onCard(card) {
       await modal('info', `<h3>${J.icon} ${J.name}</h3><p>Lemparanmu berikutnya memang sudah jalan mundur.</p>`, [{ label: 'OKE', value: null }], { esc: null });
       return;
     }
-    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${J.desc} Berguna untuk kabur dari ular di depan, atau mundur ke kaki tangga di belakang.</p>`,
+    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)} Berguna untuk kabur dari ular di depan, atau mundur ke kaki tangga di belakang.</p>`,
       [{ label: 'PAKAI', value: H.me }, { label: 'Batal', value: null }], { esc: null });
   } else {
     if (!ts.length) {
@@ -121,7 +121,7 @@ async function onCard(card) {
       const q = s.players[i], n = Array.isArray(q.cards) ? q.cards.length : q.cards.count;
       return { label: `<span class="sw" style="background:${q.color}"></span>${esc(q.name)}<em>petak ${q.pos} · 🃏${n}</em>`, value: i };
     });
-    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${J.desc} Pilih korbannya:</p>`,
+    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)} Pilih korbannya:</p>`,
       opts.concat([{ label: 'Batal', value: null }]), { esc: null });
   }
   if (target == null || !myTurn() || H.state.pending.cardUsed) return;

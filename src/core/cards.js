@@ -25,6 +25,15 @@ export function buildDeck(intensity = 'normal') {
 }
 export function effectValues(intensity = 'normal') { return { ...(EFFECTS[intensity] || EFFECTS.normal) }; }
 
+// Teks kartu dengan angka efek sesuai intensitas room (JURUS[k].desc = teks untuk intensitas Normal).
+const DESC_FX = {
+  SANTET: fx => `Lawan mundur ${fx.santet} petak.`,
+  PINJOL: fx => `Pasang jebakan di depan lawan. Yang kena mundur ${fx.pinjol}.`,
+};
+export function cardDesc(key, intensity = 'normal') {
+  return DESC_FX[key] ? DESC_FX[key](effectValues(intensity)) : JURUS[key]?.desc ?? '';
+}
+
 // Kartu Nasib: lempar dadu, hasil menurut rentang. fx: { move, card, skip, coins }.
 // `coins` hanya dipakai saat Rezeki menyala; saat mati, diabaikan.
 export const NASIB = [

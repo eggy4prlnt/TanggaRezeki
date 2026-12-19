@@ -1,12 +1,88 @@
 # Tangga Rezeki by Yuyun
 
-Game ular tangga online bertema kehidupan orang Indonesia.
+Game ular tangga online bertema kehidupan orang Indonesia. 2–10 kursi per room, kursi kosong bisa diisi bot.
+Jalan langsung di browser (Chrome, Edge, Firefox desktop): HTML + JS ES modules, tanpa build, tanpa backend.
+Three.js dan PeerJS diambil dari CDN; pemain saling tersambung langsung (WebRTC) lewat server sinyal PeerJS gratis.
+
+## Cara main singkat
+
+1. Isi nama, pilih avatar dan warna. **Buat Room** → bagikan link (tombol SALIN LINK) ke teman. Teman membuka link,
+   lalu **Gabung Room**. Atau **Main Lawan Bot** untuk main sendiri.
+2. Di lobby, host memilih preset (**🏃 Kilat**, **🎲 Normal**, **🏠 Seumur Hidup**) atau mengatur sendiri, menambah bot,
+   lalu menekan **MULAI**.
+3. Di giliranmu: boleh pakai 1 kartu Jurus dulu (maks. 3 di tangan), lalu **LEMPAR DADU**. Tangga naik, ular turun,
+   petak 🃏 memberi kartu Jurus, petak ❓ kartu Nasib. Mendarat di petak yang ada bidaknya = senggolan.
+4. Petak akhir harus pas; kelebihan memantul. Mekanik panjang (Rezeki, Properti, Syarat pensiun, Generasi) mengubah
+   cara menang: buka **📖 Panduan Simbol** di dalam game. Isinya mengikuti room yang sedang dimainkan (ukuran papan,
+   ular & tangga papan itu, nilai kartu sesuai intensitas, plus tab Rezeki / Properti / Pensiun & Generasi / Skor
+   bila mekaniknya menyala). Arahkan mouse ke petak untuk keterangannya (termasuk pemilik, harga, sewa properti, KPR).
+5. Kalau host putus, game menunggu "Host menyambung ulang…"; kalau host tidak kembali dalam 20 detik, pemain cadangan
+   otomatis mengambil alih. Pemain yang refresh kembali ke kursinya.
+
+## Menjalankan lokal
+
+Butuh Node.js hanya untuk server statis dan tes (tidak ada dependensi `npm install`).
+
+```
+npx http-server -p 5173 -c-1
+```
+
+Buka <http://localhost:5173/>. Untuk main online di satu komputer, buka beberapa jendela (atau profil browser
+berbeda, karena token kursi disimpan di localStorage). Mode pengembang: tambahkan `?dev=1` di URL.
 
 ## Menjalankan tes
 
 ```
 node --test
 ```
+
+Pemeriksaan browser (butuh Edge/Chrome terpasang dan server statis di port 5180:
+`npx -y http-server -p 5180 -c-1 -s`):
+
+| Perintah | Isi |
+|---|---|
+| `node tools/smoke.mjs "http://localhost:5180/?dev=1&auto=1&preset=kilat" tools/out/kilat.png --until=#end` | satu game otomatis (1 autopilot + 9 bot) sampai layar akhir; gagal bila ada error halaman. Preset `normal` / `seumur` juga. |
+| `node tools/guide-check.mjs` | Panduan Simbol di menu, Kilat, Seumur Hidup + sorot petak properti & KPR |
+| `node tools/online-check.mjs` | 4 browser lewat PeerJS sungguhan: gabung, tolak, refresh, pindah host, layar akhir, Main Lagi |
+| `node tools/ten-check.mjs` | 10 kursi: 1 host + 4 klien (5 browser, PeerJS sungguhan) + 5 bot, Kilat, sampai layar akhir, dan mengukur durasinya |
+
+## Deploy ke GitHub Pages
+
+1. Push repo ini ke GitHub (mis. `git remote add origin https://github.com/<akun>/tangga-rezeki.git`, lalu
+   `git push -u origin main`). File game ada di root: `index.html`, `style.css`, `src/`.
+2. Di GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, pilih branch `main`
+   dan folder **`/ (root)`**, lalu **Save**.
+3. Tunggu 1–2 menit; game ada di `https://<akun>.github.io/tangga-rezeki/`. Link room
+   (`…/?room=KODE`) bisa langsung dibagikan.
+
+Tidak ada langkah build. Folder `preview/`, `docs/`, `sim/`, `tests/`, `tools/` ikut ter-upload tapi tidak dipakai game.
+Setiap rilis yang mengubah protokol: naikkan `VERSION` di `src/config.js` supaya pemain dengan versi lama ditolak
+dengan pesan yang jelas, bukan error aneh.
+
+## Koneksi antarjaringan dan TURN
+
+Pemain tersambung langsung (peer-to-peer). Server STUN gratis (`src/config.js` → `ICE_SERVERS`) cukup untuk
+sebagian besar jaringan rumah dan HP. Di jaringan yang ketat (NAT simetris: sebagian jaringan kantor/kampus,
+beberapa operator seluler) koneksi langsung bisa gagal; gejalanya: gabung room berhenti di "tidak terhubung"
+padahal kodenya benar, atau satu pemain terus "📴 putus". Obatnya server **TURN** (perantara lalu lintas).
+
+Menambah TURN:
+
+1. Siapkan server TURN: layanan dengan kredensial sementara (mis. Cloudflare Realtime TURN, Metered, Twilio)
+   atau coturn sendiri dengan `use-auth-secret`.
+2. Tambahkan entrinya ke `ICE_SERVERS` di `src/config.js`:
+   ```js
+   export const ICE_SERVERS = [
+     { urls: 'stun:stun.l.google.com:19302' },
+     { urls: 'stun:stun.cloudflare.com:3478' },
+     { urls: ['turn:turn.contoh.id:3478?transport=udp', 'turns:turn.contoh.id:5349'], username: '…', credential: '…' },
+   ];
+   ```
+   Kalau ada TURN, gabung yang gagal lewat jalur langsung otomatis dicoba sekali lagi lewat relay
+   (`iceTransportPolicy: 'relay'`, lihat `src/net/transport-peer.js`).
+3. **Jangan commit kredensial TURN statis** — repo GitHub Pages bisa dibaca siapa pun. Pakai kredensial berumur
+   pendek: isi saat deploy dari layanan pembuat kredensial (mis. fungsi serverless kecil), atau buat kredensial
+   yang kedaluwarsa dalam beberapa jam khusus untuk sesi main itu lalu hapus lagi.
 
 ## Keseimbangan
 
