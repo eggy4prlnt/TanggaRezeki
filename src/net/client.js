@@ -80,6 +80,8 @@ export class ClientSession {
   intent(action) { return this._send({ type: MSG.INTENT, action }); }
   chat(text) { return this._send({ type: MSG.CHAT, text }); }
   react(emoji) { return this._send({ type: MSG.REACT, emoji }); }
+  // Pilihan yang sedang disusun (taruhan Kasino / ketukan Audit) untuk ditonton pemain lain (R48/R49).
+  live(data) { return this._send({ ...data, type: MSG.LIVE }); }
   ready(ready) { return this._send({ type: MSG.READY, ready: !!ready }); }
   seen(seq) { return this._send({ type: MSG.SEEN, seq }); }
   // Perintah pemilik room (diabaikan server bila kursi ini bukan pemilik).
@@ -289,6 +291,9 @@ export class ClientSession {
         return;
       case MSG.REACT:
         this._emit('react', m);
+        return;
+      case MSG.LIVE:
+        this._emit('live', m);
         return;
       case MSG.NOTICE:
         this._emit('notice', m);

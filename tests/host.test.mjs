@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryNet } from '../src/net/transport-memory.js';
-import { HostSession } from '../src/net/host.js';
+import { HostSession, HOST } from '../src/net/host.js';
 import { MSG, newRoomCode } from '../src/net/protocol.js';
 import { VERSION } from '../src/config.js';
 import { viewFor } from '../src/core/view.js';
@@ -283,8 +283,9 @@ test('AFK autopilot after 2 idle turns', () => {
   assert.equal(ani.last(MSG.STATE).state.players[1].autopilot, true, 'clients see autopilot');
   untilPendingOf(env, 1);
   const turnSeen = env.events.length;
-  env.clock.advance(1_000);
-  assert.ok(env.events.slice(turnSeen).some(e => e.p === 1), 'bot played within 1 s');
+  // Bot delay 0,9 s; bila kartu Jurus baru saja dimainkan, ditambah jeda baca kartu (botRevealMs, R46).
+  env.clock.advance(HOST.botRevealMs + 100);
+  assert.ok(env.events.slice(turnSeen).some(e => e.p === 1), 'bot played within the bot delay');
   // Aksi apa pun dari kursi itu mematikan autopilot.
   ani.intent({ type: 'ROLL', p: 1 });
   assert.equal(env.host.state.players[1].autopilot, false);

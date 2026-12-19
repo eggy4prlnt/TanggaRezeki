@@ -8,16 +8,18 @@ export const JURUS = {
   ORDAL:   { kind: 'defense', name: 'Orang Dalam',   icon: '🤝', color: '#24B988', bg: '#ddf7ea', tag: 'TANGKIS',desc: 'Batalkan serangan ke kamu.' },
   SALAH:   { kind: 'attack',  name: 'Salah Jalan',   icon: '🗺️', color: '#B5179E', bg: '#fbe3f4', tag: 'USIL',   desc: 'Lemparan dadu lawan berikutnya jalan mundur.' },
   PUTAR:   { kind: 'self',    name: 'Putar Balik',   icon: '↩️', color: '#5E7A1E', bg: '#eef3d6', tag: 'SIASAT', desc: 'Lemparan dadumu berikutnya jalan mundur.' },
+  AUDIT:   { kind: 'attack',  name: 'Audit',         icon: '🧾', color: '#0F766E', bg: '#d8f3ef', tag: 'USIL',   desc: 'Lawan main minigame 8 detik. Gagal = mundur 5 petak.' },
   RUQYAH:  { kind: 'defense', name: 'Ruqyah',        icon: '📿', color: '#14B8C4', bg: '#dcf6f8', tag: 'PANTUL', desc: 'Pantulkan serangan ke pengirimnya.' },
 };
 
 // Komposisi tumpukan per intensitas: kartu → jumlah.
 const COMPOSITION = {
-  santai: { SANTET: 2, TILANG: 1, TUKAR: 1, BEGAL: 1, PINJOL: 1, ORDAL: 4, RUQYAH: 2, SALAH: 1, PUTAR: 2 },
-  normal: { SANTET: 3, TILANG: 2, TUKAR: 1, BEGAL: 2, PINJOL: 2, ORDAL: 3, RUQYAH: 1, SALAH: 2, PUTAR: 2 },
-  brutal: { SANTET: 4, TILANG: 3, TUKAR: 2, BEGAL: 3, PINJOL: 3, ORDAL: 2, RUQYAH: 1, SALAH: 3, PUTAR: 2 },
+  santai: { SANTET: 2, TILANG: 1, TUKAR: 1, BEGAL: 1, AUDIT: 1, PINJOL: 1, ORDAL: 4, RUQYAH: 2, SALAH: 1, PUTAR: 2 },
+  normal: { SANTET: 3, TILANG: 2, TUKAR: 1, BEGAL: 2, AUDIT: 2, PINJOL: 2, ORDAL: 3, RUQYAH: 1, SALAH: 2, PUTAR: 2 },
+  brutal: { SANTET: 4, TILANG: 3, TUKAR: 2, BEGAL: 3, AUDIT: 3, PINJOL: 3, ORDAL: 2, RUQYAH: 1, SALAH: 3, PUTAR: 2 },
 };
-const EFFECTS = { santai: { santet: 4, pinjol: 6 }, normal: { santet: 6, pinjol: 10 }, brutal: { santet: 8, pinjol: 12 } };
+// audit: mundur bila gagal minigame Audit (Ruling R49).
+const EFFECTS = { santai: { santet: 4, pinjol: 6, audit: 3 }, normal: { santet: 6, pinjol: 10, audit: 5 }, brutal: { santet: 8, pinjol: 12, audit: 8 } };
 
 export function buildDeck(intensity = 'normal') {
   const comp = COMPOSITION[intensity] || COMPOSITION.normal;
@@ -29,6 +31,7 @@ export function effectValues(intensity = 'normal') { return { ...(EFFECTS[intens
 const DESC_FX = {
   SANTET: fx => `Lawan mundur ${fx.santet} petak.`,
   PINJOL: fx => `Pasang jebakan di depan lawan. Yang kena mundur ${fx.pinjol}.`,
+  AUDIT: fx => `Lawan main minigame 8 detik. Gagal = mundur ${fx.audit} petak.`,
 };
 export function cardDesc(key, intensity = 'normal') {
   return DESC_FX[key] ? DESC_FX[key](effectValues(intensity)) : JURUS[key]?.desc ?? '';

@@ -4,6 +4,8 @@ import { JURUS } from './cards.js';
 import { boardOf } from './state.js';
 import { validTargets } from './rules/jurus.js';
 import { BAL } from './balance.js';
+import { BETS } from './roulette.js';
+import { botAnswer, gameById } from './audit/index.js';
 
 // Ambang keputusan (koin sisa minimum setelah membayar, dll.).
 export const BOT = {
@@ -17,7 +19,11 @@ export const BOT = {
   attackPct: 55,     // peluang menyerang (seperti botPlan di preview)
   tukarMinGap: 8,    // Tukar Nasib hanya ke lawan yang ≥ 8 petak di depan
   leaderPct: 70,     // kebanyakan menyerang yang memimpin
+  casinoRich: 80,    // Kasino (R48): main hanya bila koin di atas cadangan ≥ 80 ...
+  casinoPct: 40,     // ... dan peluang 40%
+  casinoBigPct: 15,  // taruhan 50 (sisanya 25)
 };
+const SIMPLE_BETS = ['red', 'black', 'even', 'odd', 'low', 'high'];
 
 const pick = (arr, rand) => arr[rand(arr.length)];
 
@@ -36,6 +42,15 @@ export function chooseAction(state, p, rand) {
       return { type: 'DEFEND', p, card };
     }
     case 'ack': return { type: 'ACK', p };
+    case 'casino': return planBet(state, p, rand);
+    case 'audit': {
+      // Bot menjawab benar sesuai peluang minigame (65–80%). Tanpa kunci jawaban (state tersaring, mode otomatis UI):
+      // jawaban sah acak.
+      const g = gameById(pend.game);
+      if (pend.ans !== undefined) return { type: 'ANSWER', p, answer: botAnswer(pend.game, pend.q, pend.ans, rand) };
+      const n = g.answer === 'order' ? pend.q.amounts.length : (pend.q.options ?? pend.q.receipts ?? pend.q.docs).length;
+      return { type: 'ANSWER', p, answer: g.answer === 'order' ? Array.from({ length: n }, (_, i) => i) : rand(n) };
+    }
     case 'buy_card': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.cardSpare);
     case 'buy_prop': return decide(p, me.coins - pend.price >= BOT.propKeep);
     case 'buy_house': return decide(p, !me.house && state.settings.retire === 'lengkap' && me.coins >= pend.price + BOT.houseSpare);
@@ -49,6 +64,19 @@ export function chooseAction(state, p, rand) {
 }
 
 const decide = (p, yes) => ({ type: 'DECIDE', p, yes });
+
+// Kasino (Ruling R48): bot kadang main saat kaya, kebanyakan 25 koin, taruhan sederhana. Autopilot manusia tidak berjudi
+// dengan koin pemiliknya (= tidak main, sama seperti waktu habis).
+function planBet(state, p, rand) {
+  const me = state.players[p], pend = state.pending;
+  const spare = me.coins - reserve(state, p);
+  if (!me.bot || spare < BOT.casinoRich || rand(100) >= BOT.casinoPct) return decide(p, false);
+  const stake = pend.stakes.includes(50) && spare >= 50 + BOT.casinoRich && rand(100) < BOT.casinoBigPct ? 50 : 25;
+  const r = rand(100);
+  const bet = r < 70 ? pick(SIMPLE_BETS, rand) : r < 90 ? pick(['dz:1', 'dz:2', 'dz:3', 'col:1', 'col:2', 'col:3'], rand)
+    : `n:${rand(38)}`;
+  return BETS.has(bet) ? { type: 'BET', p, stake, bet } : decide(p, false);
+}
 
 // Tabungan yang dijaga bot (Syarat pensiun Lengkap): harga rumah bila belum punya + tabungan minimum.
 // Kartu dan sogok hanya dibeli dari koin di atas cadangan ini (properti tidak: Ruling R38); rumah dibeli di KPR begitu terjangkau.

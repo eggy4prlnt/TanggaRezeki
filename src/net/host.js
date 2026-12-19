@@ -25,6 +25,8 @@ import { chooseAction } from '../core/bot.js';
 import { normalize } from '../core/settings.js';
 import { viewFor, eventsFor } from '../core/view.js';
 import { sha256hex } from './sha256.js';
+import { AUDIT_TIME, auditMs } from '../core/audit/index.js';
+import { isBet } from '../core/roulette.js';
 
 export const HOST = {
   pingMs: 2000,         // interval PING
@@ -39,6 +41,9 @@ export const HOST = {
   ownerGraceMs: 30000,  // pemilik putus selama ini → kepemilikan pindah
   maxSpectators: 20,    // Ruling R47: penonton tersambung paling banyak sekian per room
   keepSpectators: 50,   // catatan penonton (termasuk yang putus, untuk kembali lewat token) paling banyak sekian
+  casinoMinMs: 20000,   // Ruling R48: waktu memilih taruhan Kasino paling sedikit sekian (waktu giliran 10/15 dtk terlalu singkat)
+  auditBotMinMs: 2000,  // Ruling R49: bot menjawab Audit setelah 2–5 detik (+ waktu hafalan)
+  auditBotMaxMs: 5000,
 };
 
 export const COLORS = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe'];
@@ -315,6 +320,7 @@ export class HostSession {
         return;
       case MSG.OWNER: return this._owner(c, i, m);
       case MSG.LEAVE: return this._leave(i);
+      case MSG.LIVE: return this._live(i, m);
       default: return; // PONG dan pesan tak dikenal: cukup memperbarui lastSeen
     }
   }
@@ -576,12 +582,23 @@ export class HostSession {
   // menunggu botRevealMs setelah memainkan Jurus atau sebelum menutup Nasib-nya, supaya pemain lain sempat membaca.
   _plan(events = []) {
     const s = this._state, pend = s.pending, pl = s.players[pend.p];
+    // Ruling R49: Audit. Bot menjawab setelah 2–5 detik; manusia (juga autopilot / putus) punya batas waktu minigame +
+    // kelonggaran jaringan. Tidak menjawab = gagal (TIMEOUT).
+    if (pend.kind === 'audit') {
+      if (pl.bot) {
+        const fast = this.botDelayMs < HOST.botDelayMs;   // uji otomatis: secepat botDelayMs
+        const think = fast ? this.botDelayMs : HOST.auditBotMinMs + this.rand(HOST.auditBotMaxMs - HOST.auditBotMinMs + 1);
+        return { bot: true, ms: (fast ? 0 : auditMs(pend.game) - AUDIT_TIME.answerMs) + think };
+      }
+      return { bot: false, ms: auditMs(pend.game) + AUDIT_TIME.graceMs };
+    }
     const awayAck = pend.kind === 'ack' && !pl.bot && !this.seats[pend.p]?.conn;
     if (pl.bot || pl.autopilot || this.autoTurn === pend.p || awayAck) {
-      const reveal = (pend.kind === 'ack' && pend.nasib)
+      const reveal = (pend.kind === 'ack' && (pend.nasib || pend.casino))
         || (pend.kind === 'turn' && events.some(e => e.type === 'card_play' && e.p === pend.p));
       return { bot: true, ms: reveal ? Math.max(this.botDelayMs, this.botRevealMs) : this.botDelayMs };
     }
+    if (pend.kind === 'casino') return { bot: false, ms: Math.max(HOST.casinoMinMs, s.settings.turnSec * 1000) };
     return { bot: false, ms: pend.kind === 'defend' ? HOST.defendMs : s.settings.turnSec * 1000 };
   }
 
@@ -636,6 +653,7 @@ export class HostSession {
   // Timer manusia habis. Pending 'turn' → dadu dilempar (tanpa kartu), sisa giliran oleh bot; keputusan lain → TIMEOUT.
   _expire() {
     const pend = this._state.pending, p = pend.p, pl = this._state.players[p];
+    if (pend.kind === 'audit') return this._tryApply({ type: 'TIMEOUT', p });   // bukan gilirannya: tidak dihitung AFK
     pl.idleTurns++;
     if (pl.idleTurns >= HOST.afkTurns) pl.autopilot = true;
     if (pend.kind === 'turn') { this.autoTurn = p; this._botAct(); } else this._tryApply({ type: 'TIMEOUT', p });
@@ -745,6 +763,21 @@ export class HostSession {
     if (emoji) this._relay({ type: MSG.REACT, seat: i, emoji }, 'react');
   }
 
+  // Ruling R48/R49: pilihan yang sedang disusun pemain yang ditunggu (taruhan Kasino / ketukan Audit) diteruskan ke
+  // semua (termasuk penonton) supaya bisa ditonton langsung. Tidak mengubah state; hanya dari pemilik pending.
+  _live(i, m) {
+    const s = this._state, pend = s?.pending;
+    if (!s || s.over || !pend || pend.p !== i || (pend.kind !== 'casino' && pend.kind !== 'audit')) return;
+    const msg = { type: MSG.LIVE, seat: i, kind: pend.kind };
+    if (pend.kind === 'casino') {
+      msg.stake = pend.stakes.includes(m.stake) ? m.stake : null;
+      msg.bet = isBet(m.bet) ? m.bet : null;
+    } else {
+      msg.picks = Array.isArray(m.picks) ? m.picks.filter(x => Number.isInteger(x) && x >= 0 && x < 16).slice(0, 8) : [];
+    }
+    this._relay(msg, 'live');
+  }
+
   _relay(msg, event) {
     for (const seat of this.seats) seat.conn?.conn.send(msg);
     for (const v of this.spectators) v.conn?.conn.send(msg);
@@ -760,7 +793,7 @@ export class HostSession {
 // kecepatan normal + kelonggaran; paling sedikit `minMs`, paling lama HOST.ackCapMaxMs.
 const ANIM_MS = { dice: 2200, ladder: 4000, snake: 4500, trap: 2000, senggol: 1200, card_gain: 1300, card_play: 1800,
   nasib: 4000, effect: 2000, defend: 1500, retire: 2500, newgen: 1500, over: 2500, buy: 1000, rent: 1000, married: 1100,
-  retire_reject: 1200, skip: 1500, sogok: 1100, coins: 500, bounce: 400 };
+  retire_reject: 1200, skip: 1500, sogok: 1100, coins: 500, bounce: 400, roulette: 8000, audit: 1500, audit_result: 3500 };
 export function animCapMs(events, minMs = HOST.ackCapMs) {
   let ms = 4000;
   for (const e of events ?? []) ms += e.type === 'move' ? 450 * (e.path?.length ?? 1) + 300 : ANIM_MS[e.type] ?? 300;
@@ -773,5 +806,9 @@ function sanitize(a, p) {
   if ('card' in a) out.card = typeof a.card === 'string' ? a.card.slice(0, 40) : null;
   if ('target' in a) out.target = Number.isInteger(a.target) ? a.target : null;
   if ('yes' in a) out.yes = a.yes === true;
+  if ('stake' in a) out.stake = Number.isInteger(a.stake) ? a.stake : null;
+  if ('bet' in a) out.bet = typeof a.bet === 'string' ? a.bet.slice(0, 24) : null;
+  if ('answer' in a) out.answer = Number.isInteger(a.answer) ? a.answer
+    : Array.isArray(a.answer) && a.answer.length <= 8 && a.answer.every(Number.isInteger) ? [...a.answer] : null;
   return out;
 }

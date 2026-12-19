@@ -42,7 +42,8 @@ function newPlayer(seat, coins) {
     coins, debt: 0, debtTick: 0,
     married: false, house: false, gen: 1, genScores: [],
     seenPhases: [], idleTurns: 0, autopilot: false,
-    stats: { snakes: 0, ladders: 0, attacksSent: 0, attacksTaken: 0, blocks: 0, rentPaid: 0, rentGot: 0, debtMax: 0, pinjol: 0 },
+    stats: { snakes: 0, ladders: 0, attacksSent: 0, attacksTaken: 0, blocks: 0, rentPaid: 0, rentGot: 0, debtMax: 0, pinjol: 0,
+      judi: 0, judiMain: 0, auditLolos: 0, auditGagal: 0 },   // R48: hasil bersih & jumlah main Kasino; R49: Audit
   };
 }
 

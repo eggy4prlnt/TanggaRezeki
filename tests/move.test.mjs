@@ -179,7 +179,8 @@ test('createGame deals one card each, start coins, first pending', () => {
   for (const [i, p] of s.players.entries()) {
     assert.equal(p.name, seats[i].name); assert.equal(p.bot, seats[i].bot); assert.equal(p.id, seats[i].id);
     assert.equal(p.pos, 1); assert.equal(p.cards.length, 1); assert.equal(p.coins, 0); assert.equal(p.gen, 1);
-    assert.deepEqual(p.stats, { snakes: 0, ladders: 0, attacksSent: 0, attacksTaken: 0, blocks: 0, rentPaid: 0, rentGot: 0, debtMax: 0, pinjol: 0 });
+    assert.deepEqual(p.stats, { snakes: 0, ladders: 0, attacksSent: 0, attacksTaken: 0, blocks: 0, rentPaid: 0, rentGot: 0, debtMax: 0, pinjol: 0,
+    judi: 0, judiMain: 0, auditLolos: 0, auditGagal: 0 });
   }
   const all = [...s.deck, ...s.players.flatMap(p => p.cards)].sort();
   assert.deepEqual(all, buildDeck('normal').sort());

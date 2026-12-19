@@ -1,7 +1,13 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { DEFAULTS, PRESETS, normalize } from '../src/core/settings.js';
 const pickKeys = p => ({ size: p.size, rezeki: p.rezeki, retire: p.retire, generations: p.generations, property: p.property, turnSec: p.turnSec });
-test('bawaan', () => assert.deepEqual(DEFAULTS, { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, intensity: 'normal', turnSec: 30, timeLimitMin: 0, seats: 10, password: '' }));
+test('bawaan', () => assert.deepEqual(DEFAULTS, { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, intensity: 'normal', kasino: true, turnSec: 30, timeLimitMin: 0, seats: 10, password: '' }));
+test('kasino: bawaan nyala, hanya false yang mematikan', () => {
+  assert.equal(normalize({}).settings.kasino, true);
+  assert.equal(normalize({ kasino: false }).settings.kasino, false);
+  assert.equal(normalize({ kasino: 'x' }).settings.kasino, true);
+  for (const p of Object.values(PRESETS)) assert.equal(p.kasino, true);
+});
 test('properti menyalakan rezeki', () => {
   const { settings, notes } = normalize({ ...DEFAULTS, property: true });
   assert.equal(settings.rezeki, 'sedang'); assert.equal(notes.length, 1);

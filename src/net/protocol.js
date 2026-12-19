@@ -2,7 +2,9 @@
 //
 // Klien → server/host: CREATE{version,name,avatar,color?} (hanya ke server: buat room baru lalu duduk sebagai pemilik),
 //               HELLO{version,code,name,avatar,color?,token?,password?}, INTENT{action}, READY{ready}, CHAT{text},
-//               REACT{emoji}, SEEN{seq} (animasi STATE seq selesai), OWNER{op,...} (pemilik room saja), LEAVE, PONG.
+//               REACT{emoji}, SEEN{seq} (animasi STATE seq selesai), OWNER{op,...} (pemilik room saja), LEAVE, PONG,
+//               LIVE{stake?,bet?,picks?} (pilihan yang sedang disusun pemain yang ditunggu: taruhan Kasino R48 /
+//               ketukan minigame Audit R49; diteruskan ke semua sebagai LIVE{seat,kind,...}, tidak mengubah state).
 // Host → klien: WELCOME{seat,token,code,spectator?} (dikirim ulang bila nomor kursi bergeser di lobby; penonton:
 //               seat null + spectator true, Ruling R47), REJECT{reason},
 //               LOBBY{seats,settings,hasPassword,notes,spectators}, STATE{seq,state,events,hostSeat,timerMs,online,spectators},
@@ -11,7 +13,7 @@
 // hostSeat / seats[i].host = kursi pemilik room (ditampilkan "👑 Host").
 export const MSG = Object.freeze({
   CREATE: 'CREATE', HELLO: 'HELLO', INTENT: 'INTENT', READY: 'READY', CHAT: 'CHAT', REACT: 'REACT', PONG: 'PONG',
-  SEEN: 'SEEN', OWNER: 'OWNER', LEAVE: 'LEAVE',
+  SEEN: 'SEEN', OWNER: 'OWNER', LEAVE: 'LEAVE', LIVE: 'LIVE',
   WELCOME: 'WELCOME', REJECT: 'REJECT', LOBBY: 'LOBBY', STATE: 'STATE', NOTICE: 'NOTICE', PING: 'PING', END: 'END',
 });
 
@@ -22,7 +24,8 @@ export const REJECT = Object.freeze({
 
 // Aksi yang boleh dikirim pemain lewat INTENT (TIMEOUT dan TIME_UP hanya dibuat host).
 // ACK = pemain menutup kartu Jurus/Nasib dari gilirannya sendiri (Ruling R46).
-export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE', 'ACK']);
+// BET = taruhan Kasino (R48), ANSWER = jawaban minigame Audit (R49).
+export const PLAYER_ACTIONS = Object.freeze(['ROLL', 'PLAY_CARD', 'DEFEND', 'DECIDE', 'ACK', 'BET', 'ANSWER']);
 
 // Perintah OWNER: settings{patch}, add_bot, remove{seat}, kick{seat}, start, again (Main Lagi).
 export const OWNER_OPS = Object.freeze(['settings', 'add_bot', 'remove', 'kick', 'start', 'again']);

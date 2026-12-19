@@ -3,6 +3,7 @@
 import { JURUS, effectValues } from '../cards.js';
 import { MAX_HAND, RuleError, boardOf } from '../state.js';
 import { stepBack } from './move.js';
+import { startAudit } from './audit.js';
 
 // Sasaran sah untuk kartu `card` yang dimainkan pemain `p` → daftar indeks kursi.
 export function validTargets(state, p, card) {
@@ -15,6 +16,7 @@ export function validTargets(state, p, card) {
     if (card === 'BEGAL' && !q.cards.length) return;
     if (card === 'TUKAR' && q.pos === me.pos) return;
     if (card === 'SALAH' && (q.reverse || q.pos <= 1)) return;
+    if (card === 'AUDIT' && q.pos <= 1) return;     // mundur dari petak 1 tidak mungkin
     out.push(i);
   });
   return out;
@@ -94,6 +96,8 @@ function applyAttack(state, src, tgt, card, rand, ev) {
   } else if (card === 'SALAH') {
     T.reverse = true;
     ev.push({ type: 'effect', p: tgt, kind: 'reverse', by: src, card });
+  } else if (card === 'AUDIT') {
+    startAudit(state, src, tgt, rand, ev);     // pending 'audit' milik korban (Ruling R49)
   } else if (card === 'PINJOL') {
     const board = boardOf(state), cand = [];
     for (let t = T.pos + 1; t <= T.pos + 6 && t < state.size; t++) {

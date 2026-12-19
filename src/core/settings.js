@@ -1,5 +1,5 @@
 // settings.js — pengaturan room: bawaan, preset, dan normalisasi.
-export const DEFAULTS = { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, intensity: 'normal', turnSec: 30, timeLimitMin: 0, seats: 10, password: '' };
+export const DEFAULTS = { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, intensity: 'normal', kasino: true, turnSec: 30, timeLimitMin: 0, seats: 10, password: '' };
 
 export const PRESETS = {
   kilat:  { ...DEFAULTS, size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, turnSec: 15 },
@@ -18,6 +18,7 @@ export function normalize(input = {}) {
   s.retire = oneOf(s.retire, ['mati', 'ringan', 'lengkap'], DEFAULTS.retire);
   s.generations = oneOf(s.generations, [1, 2, 3], 1);
   s.property = s.property === true;
+  s.kasino = s.kasino !== false;   // Ruling R48: petak Kasino (hanya berlaku saat Rezeki menyala)
   s.intensity = oneOf(s.intensity, ['santai', 'normal', 'brutal'], DEFAULTS.intensity);
   s.turnSec = oneOf(s.turnSec, [10, 15, 30, 60], DEFAULTS.turnSec);
   s.timeLimitMin = oneOf(s.timeLimitMin, [0, 30, 60, 90], 0);

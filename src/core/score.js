@@ -58,6 +58,9 @@ const AWARDS = [
   { title: 'Samsak Tetangga', stat: 'attacksTaken', why: n => `kena serang ${n}x` },
   { title: 'Juragan Kos', stat: 'rentGot', need: s => s.settings.property, why: n => `terima sewa ${n} koin` },
   { title: 'Raja Utang', stat: 'debtMax', need: s => s.settings.rezeki, why: n => `utang tertinggi ${n} koin` },
+  // Kasino (Ruling R48): untung bersih terbesar / rugi bersih terbesar di meja rolet.
+  { title: 'Raja Judi', stat: 'judi', need: s => s.settings.rezeki, why: n => `untung judi ${n} koin` },
+  { title: 'Bandar Ketawa', stat: 'judi', sign: -1, need: s => s.settings.rezeki, why: n => `rugi judi ${n} koin` },
 ];
 
 // Satu pemenang per penghargaan (nilai tertinggi, seri → kursi lebih kecil); nilai 0 tidak ditampilkan.
@@ -66,7 +69,7 @@ export function awards(state) {
   for (const a of AWARDS) {
     if (a.need && !a.need(state)) continue;
     let best = -1, v = 0;
-    state.players.forEach((pl, p) => { const n = pl.stats[a.stat] ?? 0; if (n > v) { v = n; best = p; } });
+    state.players.forEach((pl, p) => { const n = (pl.stats[a.stat] ?? 0) * (a.sign ?? 1); if (n > v) { v = n; best = p; } });
     if (best >= 0) out.push({ p: best, title: a.title, why: a.why(v) });
   }
   return out;

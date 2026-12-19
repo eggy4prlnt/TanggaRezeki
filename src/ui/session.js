@@ -3,7 +3,7 @@
 // atau di halaman ini di atas transport memori (mode lawan bot, startBotGame).
 //
 // Event (on): 'state' {state, events, timerMs, online, seq, hostSeat} — state sudah tersaring untuk kursi saya;
-//             'lobby', 'chat' {seat,text}, 'react' {seat,emoji}, 'end' {reason, result?}, 'status' (status klien),
+//             'lobby', 'chat' {seat,text}, 'react' {seat,emoji}, 'live' {seat,kind,stake?,bet?,picks?} (R48/R49), 'end' {reason, result?}, 'status' (status klien),
 //             'reject', 'notice' {text}.
 // `whenIdle(fn)` (opsional, dari UI): fn dipanggil saat animasi selesai → SEEN{seq} ke host, supaya jeda bot dan
 // batas waktu giliran mulai dihitung setelah pemain melihat keadaan terbaru.
@@ -54,6 +54,7 @@ export class GameSession {
   intent(action) { return this.client ? this.client.intent(action) : false; }
   chat(text) { this.client?.chat(text); }
   react(emoji) { this.client?.react(emoji); }
+  live(data) { this.client?.live(data); }
   // Perintah pemilik room: settings{patch}, add_bot, remove{seat}, kick{seat}, start, again.
   owner(op, data) { return this.client ? this.client.owner(op, data) : false; }
   // "Main Lagi" oleh pemilik: kembali ke lobby room yang sama.
@@ -82,6 +83,7 @@ export class GameSession {
       }),
       c.on('chat', m => this._emit('chat', m)),
       c.on('react', m => this._emit('react', m)),
+      c.on('live', m => this._emit('live', m)),
       c.on('lobby', m => this._emit('lobby', m)),
       c.on('reject', m => this._emit('reject', m)),
       c.on('notice', m => this._emit('notice', m)),

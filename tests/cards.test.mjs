@@ -2,7 +2,8 @@ import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { JURUS, NASIB, buildDeck, effectValues } from '../src/core/cards.js';
 import { BAL } from '../src/core/balance.js';
 const count = (d, ...k) => d.filter(c => k.includes(c)).length;
-const PREVIEW = ['SANTET','SANTET','SANTET','TILANG','TILANG','TUKAR','BEGAL','BEGAL','PINJOL','PINJOL','ORDAL','ORDAL','ORDAL','RUQYAH','SALAH','SALAH','PUTAR','PUTAR'];
+// R49: + 2 Audit di Normal (jumlahnya sama dengan Begal, kartu Usil lain).
+const PREVIEW = ['SANTET','SANTET','SANTET','TILANG','TILANG','TUKAR','BEGAL','BEGAL','AUDIT','AUDIT','PINJOL','PINJOL','ORDAL','ORDAL','ORDAL','RUQYAH','SALAH','SALAH','PUTAR','PUTAR'];
 test('normal = tumpukan preview', () => assert.deepEqual([...buildDeck('normal')].sort(), [...PREVIEW].sort()));
 test('santai lebih ringan, brutal lebih kejam', () => {
   const [s, n, b] = ['santai', 'normal', 'brutal'].map(buildDeck);
@@ -12,12 +13,12 @@ test('santai lebih ringan, brutal lebih kejam', () => {
 });
 test('semua kartu dek dikenal', () => { for (const i of ['santai', 'normal', 'brutal']) for (const c of buildDeck(i)) assert.ok(JURUS[c], c); });
 test('effectValues', () => {
-  assert.deepEqual(effectValues('normal'), { santet: 6, pinjol: 10 });
-  assert.deepEqual(effectValues('santai'), { santet: 4, pinjol: 6 });
-  assert.deepEqual(effectValues('brutal'), { santet: 8, pinjol: 12 });
+  assert.deepEqual(effectValues('normal'), { santet: 6, pinjol: 10, audit: 5 });
+  assert.deepEqual(effectValues('santai'), { santet: 4, pinjol: 6, audit: 3 });
+  assert.deepEqual(effectValues('brutal'), { santet: 8, pinjol: 12, audit: 8 });
 });
 test('JURUS lengkap', () => {
-  assert.deepEqual(Object.keys(JURUS).sort(), ['BEGAL','ORDAL','PINJOL','PUTAR','RUQYAH','SALAH','SANTET','TILANG','TUKAR']);
+  assert.deepEqual(Object.keys(JURUS).sort(), ['AUDIT','BEGAL','ORDAL','PINJOL','PUTAR','RUQYAH','SALAH','SANTET','TILANG','TUKAR']);
   for (const j of Object.values(JURUS)) for (const k of ['kind','name','icon','color','bg','tag','desc']) assert.ok(j[k], k);
 });
 test('NASIB: tiap row menutup 1..6 tanpa celah', () => {

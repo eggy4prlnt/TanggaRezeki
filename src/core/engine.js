@@ -6,6 +6,8 @@ import { playCard, resolveDefense } from './rules/jurus.js';
 import { PAUSED, gainCard, rollAndMove, resolveTile } from './rules/move.js';
 import { pay, tickDebt } from './rules/rezeki.js';
 import { retireOrReject, endGame } from './rules/retire.js';
+import { placeBet } from './rules/casino.js';
+import { resolveAudit } from './rules/audit.js';
 
 export { RuleError };
 
@@ -29,6 +31,17 @@ const HANDLERS = {
     expectPending(s, a, 'defend');
     resolveDefense(s, a, rand, ev);
   },
+  // Kasino (Ruling R48): pasang taruhan dan putar. Tidak main = DECIDE {yes:false} / TIMEOUT.
+  BET(s, a, rand, ev) {
+    expectPending(s, a, 'casino');
+    resume(s, placeBet(s, a, rand, ev), rand, ev);
+  },
+  // Audit (Ruling R49): jawaban minigame dari pemain yang diaudit.
+  ANSWER(s, a, rand, ev) {
+    expectPending(s, a, 'audit');
+    if (a.answer == null) throw new RuleError('bad_action');
+    resolveAudit(s, a.answer, ev);
+  },
   DECIDE(s, a, rand, ev) {
     if (!DECISIONS[s.pending?.kind]) throw new RuleError(s.pending ? 'bad_action' : 'not_your_turn');
     decide(s, a, !!a.yes, rand, ev);
@@ -43,6 +56,7 @@ const HANDLERS = {
   TIMEOUT(s, a, rand, ev) {
     if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
     if (s.pending?.kind === 'ack') { expectPending(s, a, 'ack'); return nextTurn(s, ev, rand); }
+    if (s.pending?.kind === 'audit') { expectPending(s, a, 'audit'); return resolveAudit(s, null, ev); }   // waktu habis = gagal
     expectPending(s, a, 'defend');
     resolveDefense(s, { ...a, card: null }, rand, ev);
   },
@@ -70,6 +84,10 @@ const DECISIONS = {
     ev.push({ type: 'buy', p: pend.p, what: 'house', price: pend.price });
     pay(s, pend.p, pend.price, 'rumah', ev);
     s.players[pend.p].house = true;
+    return pend.then;
+  },
+  casino(s, pend, yes) {
+    if (yes) throw new RuleError('bad_action');   // main = aksi BET (taruhan + jumlah)
     return pend.then;
   },
   sogok(s, pend, yes, rand, ev) {
@@ -118,7 +136,7 @@ function afterResolve(s, p, result, rand, ev) {
     if (s.over) return;
   }
   if (s.turnReveal) {
-    s.pending = { kind: 'ack', p, nasib: !!s.turnReveal.nasib, then: null };
+    s.pending = { kind: 'ack', p, nasib: !!s.turnReveal.nasib, ...(s.turnReveal.casino ? { casino: true } : {}), then: null };
     return;
   }
   nextTurn(s, ev, rand);

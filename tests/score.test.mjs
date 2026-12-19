@@ -47,3 +47,12 @@ test('awards: nothing for zero; Juragan Kos needs property, Raja Utang needs rez
   const r = withStats({ rezeki: 'sedang' }, [{ rentGot: 9, debtMax: 50 }, {}]);
   assert.deepEqual(awards(r).map(x => x.title), ['Raja Utang']);
 });
+
+test('awards R48: Raja Judi = untung judi terbesar, Bandar Ketawa = rugi judi terbesar (Rezeki saja)', () => {
+  const s = withStats({ rezeki: 'sedang' }, [{ judi: 70 }, { judi: -125 }, { judi: -25 }]);
+  const a = awards(s);
+  assert.deepEqual(a.find(x => x.title === 'Raja Judi'), { p: 0, title: 'Raja Judi', why: 'untung judi 70 koin' });
+  assert.deepEqual(a.find(x => x.title === 'Bandar Ketawa'), { p: 1, title: 'Bandar Ketawa', why: 'rugi judi 125 koin' });
+  assert.deepEqual(awards(withStats({ rezeki: 'sedang' }, [{ judi: -5 }, {}])).map(x => x.title), ['Bandar Ketawa']);
+  assert.deepEqual(awards(withStats({}, [{ judi: 50 }, {}])), []);
+});
