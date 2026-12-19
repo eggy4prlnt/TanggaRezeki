@@ -101,9 +101,9 @@ Hasil akhir (10 pemain, 2000 game, seed 1):
 
 | Preset | Target | Giliran rata-rata · median · p90 | Ronde rata-rata | Menit rata-rata · p90 |
 |---|---|---|---|---|
-| Kilat (papan 100) | 150–225 giliran (20–30 mnt) | 206,3 · 201 · 289 | 21,7 | 27,5 · 38,5 |
-| Normal (papan 150) | 337–450 giliran (45–60 mnt) | 393,7 · 365 · 576 | 41,0 | 52,5 · 76,8 |
-| Seumur Hidup (papan 200, 2 generasi) | 450–899 giliran (≥ 60 mnt) | 701,8 · 700 · 859 | 72,3 | 93,6 · 114,5 |
+| Kilat (papan 100) | 150–225 giliran (20–30 mnt) | 207,5 · 201 · 289 | 21,8 | 27,7 · 38,5 |
+| Normal (papan 150) | 337–450 giliran (45–60 mnt) | 396,6 · 371 · 581 | 41,3 | 52,9 · 77,5 |
+| Seumur Hidup (papan 200, 2 generasi) | 450–899 giliran (≥ 60 mnt) | 727,3 · 719 · 907 | 74,6 | 97,0 · 120,9 |
 
 Sebelum penyetelan: Kilat 493,3 giliran (65,8 mnt), Normal 353,7 giliran (47,2 mnt), Seumur Hidup
 tidak pernah selesai (0 dari 50 game dalam 20.000 aksi: syarat Lengkap tidak terkejar).
@@ -120,6 +120,10 @@ Yang disetel:
 - Papan 200: 21 tangga (naik 19–41), 18 ular (turun 6–20), petak Jurus 20 → 10, petak KPR 4 → 10.
 - `BAL`: `sogokPerTile` 1 → 2, `housePrice` 80 → 60, `savingsMin` 100 → 50.
 - Rezeki mati: kartu Nasib yang hasilnya hanya koin tidak ikut diundi.
+- Kartu Nasib berjudul fase (Remaja, Merantau, Punya Usaha, Punya Cucu) hanya diundi di fase itu (Ruling R37).
+- Bot membeli properti bila sisa koinnya setelah membayar ≥ 30 (`BOT.propKeep`, Ruling R38); dulu bot menahan
+  cadangan Syarat Lengkap (110 koin) sehingga hampir tidak pernah membeli. Kini properti dimiliki di semua game
+  Seumur Hidup simulasi (rata-rata ±6 petak bertuan di akhir game).
 
 ## Uji rilis (Task 14)
 

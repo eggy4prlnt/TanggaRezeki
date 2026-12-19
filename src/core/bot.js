@@ -9,7 +9,7 @@ import { BAL } from './balance.js';
 export const BOT = {
   defendPct: 75,     // tangkis bila punya kartu tangkis
   cardSpare: 20,     // beli kartu bila koin ≥ harga + 20
-  propSpare: 30,     // beli properti bila koin ≥ harga + 30
+  propKeep: 30,      // beli properti bila sisa koin setelah membayar ≥ 30 (Ruling R38: tidak menahan cadangan Syarat Lengkap)
   houseSpare: 0,     // KPR begitu koin cukup bila rumah dibutuhkan (Syarat Lengkap)
   sogokSpare: 20,    // sogok bila koin ≥ biaya + 20 ...
   sogokMinDrop: 15,  // ... dan ular menurunkan ≥ 15 petak
@@ -36,7 +36,7 @@ export function chooseAction(state, p, rand) {
       return { type: 'DEFEND', p, card };
     }
     case 'buy_card': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.cardSpare);
-    case 'buy_prop': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.propSpare);
+    case 'buy_prop': return decide(p, me.coins - pend.price >= BOT.propKeep);
     case 'buy_house': return decide(p, !me.house && state.settings.retire === 'lengkap' && me.coins >= pend.price + BOT.houseSpare);
     case 'sogok': {
       const sn = boardOf(state).snakes.find(s => s.from === pend.tile);
@@ -50,7 +50,7 @@ export function chooseAction(state, p, rand) {
 const decide = (p, yes) => ({ type: 'DECIDE', p, yes });
 
 // Tabungan yang dijaga bot (Syarat pensiun Lengkap): harga rumah bila belum punya + tabungan minimum.
-// Kartu, properti, dan sogok hanya dibeli dari koin di atas cadangan ini; rumah dibeli di KPR begitu terjangkau.
+// Kartu dan sogok hanya dibeli dari koin di atas cadangan ini (properti tidak: Ruling R38); rumah dibeli di KPR begitu terjangkau.
 export function reserve(state, p) {
   if (state.settings.retire !== 'lengkap') return 0;
   return (state.players[p].house ? 0 : BAL.housePrice) + BAL.savingsMin;
