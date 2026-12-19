@@ -347,11 +347,13 @@ async function animateEffect(ev, d, ctx, D) {
 // Lama tampil mengikuti panjang teks (tidak ikut kecepatan animasi); antrean maks 4, yang dibuang lebih dulu banner
 // yang bukan tentang pemain lokal (`mine`). Semua tetap ada di Riwayat.
 const toastQ = [];
-let toastBusy = false;
-export function toast(title, msg, kind = '', mine = false) {
+let toastBusy = false, toastSkip = null;
+// urgent: balasan klik pemain (salin link, simpan gambar) — tampil sekarang, banner yang sedang tampil diakhiri.
+export function toast(title, msg, kind = '', mine = false, urgent = false) {
   if (opts.instant === true || document.hidden) return;
-  pushToast(toastQ, { title, msg, kind, mine });
+  pushToast(toastQ, { title, msg, kind, mine: mine || urgent, urgent });
   if (!toastBusy) nextToast();
+  else if (urgent) toastSkip?.();
 }
 async function nextToast() {
   const t = toastQ.shift();
@@ -362,7 +364,8 @@ async function nextToast() {
   el.setAttribute('role', 'status');
   el.innerHTML = `<b>${esc(t.title)}</b><small>${esc(t.msg)}</small>`;
   $('#toasts').replaceChildren(el);
-  await new Promise(r => setTimeout(r, toastMs(t, toastQ.length > 0)));
+  await new Promise(r => { const id = setTimeout(r, toastMs(t, toastQ.length > 0)); toastSkip = () => { clearTimeout(id); r(); }; });
+  toastSkip = null;
   el.classList.add('out');
   await new Promise(r => setTimeout(r, 220));
   el.remove();

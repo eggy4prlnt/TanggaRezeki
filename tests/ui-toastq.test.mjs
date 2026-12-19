@@ -36,3 +36,13 @@ test('queue cap 4: oldest banner not about the local player is dropped first', (
   for (const k of [1, 2, 3, 4, 5]) pushToast(all, { title: 'm' + k, mine: true });
   assert.deepEqual(all.map(x => x.title), ['m2', 'm3', 'm4', 'm5']);
 });
+
+test('urgent banner (reply to a click) goes to the front and is never dropped', () => {
+  const q = [];
+  for (const k of [1, 2, 3, 4]) pushToast(q, { title: 'x' + k, mine: false });
+  pushToast(q, { title: 'Gambar tersimpan', urgent: true, mine: true });
+  assert.equal(q[0].title, 'Gambar tersimpan');
+  assert.equal(q.length, 4);
+  for (const k of [5, 6, 7, 8]) pushToast(q, { title: 'y' + k, mine: false });
+  assert.equal(q[0].title, 'Gambar tersimpan');
+});

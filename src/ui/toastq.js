@@ -11,10 +11,12 @@ export function toastMs(t, queued = false) {
 
 // Tambah ke antrean (dimutasi). Lewat batas: buang banner TERLAMA yang bukan tentang pemain lokal (`mine` false);
 // bila semuanya milik pemain lokal, buang yang terlama. Semua tetap tercatat di Riwayat (bukan urusan antrean).
+// `urgent`: balasan langsung atas klik pemain (mis. "Gambar tersimpan") → paling depan antrean, banner yang sedang
+// tampil diakhiri lebih cepat oleh pemanggil.
 export function pushToast(q, t) {
-  q.push(t);
+  if (t.urgent) q.unshift(t); else q.push(t);
   while (q.length > TOAST.cap) {
-    const i = q.findIndex(x => !x.mine);
+    const i = q.findIndex(x => !x.mine && !x.urgent);
     q.splice(i >= 0 ? i : 0, 1);
   }
   return q;

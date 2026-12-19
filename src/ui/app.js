@@ -126,7 +126,7 @@ LOBBY.initLobby({
   onReady: v => sess?.ready(v),
   onLeave: () => leaveToMenu(),
   onChat: t => sess?.chat(t),
-  onCopy: link => copyText(link).then(ok => PLAYER.toast(ok ? '🔗 Link disalin' : 'Salin manual ya', ok ? 'Kirim ke teman-temanmu.' : link, ok ? 'good' : '')),
+  onCopy: link => copyText(link).then(ok => PLAYER.toast(ok ? '🔗 Link disalin' : 'Salin manual ya', ok ? 'Kirim ke teman-temanmu.' : link, ok ? 'good' : '', true, true)),
 });
 
 async function copyText(t) {
@@ -492,7 +492,7 @@ function gameOver() {
   if (dev) console.log(`[game] selesai dalam ${((G.ended - G.started) / 1000).toFixed(1)} s, ronde ${view.round}, modal: ${[...new Set(G.modals)].join(',') || '-'}`);
   const host = sess?.role === 'host';
   END.showEndScreen(view, me, {
-    toast: (t, msg, k) => PLAYER.toast(t, msg, k),
+    toast: (t, msg, k) => PLAYER.toast(t, msg, k, true, true),
     onAgain: playAgain,
     onLeave: () => leaveToMenu(),
     note: mode === 'online' && !host ? 'Main Lagi: kembali ke lobby yang sama, tunggu host.' : '',
