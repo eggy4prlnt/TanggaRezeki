@@ -2,7 +2,7 @@
 import { BAL } from '../balance.js';
 import { boardOf } from '../state.js';
 import { phaseOf } from '../boards.js';
-import { ranking, genProgress } from '../score.js';
+import { finalRanking, genProgress } from '../score.js';
 import { checkMarried, NIKAH_PHASE } from './property.js';
 
 // mati: selalu ok. ringan: harus menikah. lengkap: menikah + rumah + koin >= tabungan minimum.
@@ -16,12 +16,13 @@ export function canRetire(state, p) {
   return { ok: missing.length === 0, missing };
 }
 
-// Akhiri game. Pemenang = peringkat 1, kecuali game 1 generasi yang selesai karena pensiun (`finisher`).
+// Akhiri game. `finisher` = yang pensiun dan mengakhiri game (null bila waktu habis). Pemenang = peringkat 1 dari
+// finalRanking: game 1 generasi → finisher di depan (Ruling R20); selain itu menurut skor.
 export function endGame(state, reason, ev, finisher = null) {
-  const r = ranking(state);
+  const r = finalRanking(state, finisher);
   state.over = true;
   state.pending = null;
-  state.result = { reason, ranking: r, winner: finisher ?? r[0].p };
+  state.result = { reason, ranking: r, winner: r[0].p, finisher };
   ev.push({ type: 'over', reason, ranking: r });
 }
 
@@ -47,7 +48,7 @@ export function retireOrReject(state, p, rand, ev) {
     const g = genProgress(state, p), score = g.tiles + g.retire + g.reqs;
     ev.push({ type: 'retire', p, gen: pl.gen, score });
     if (pl.gen >= state.settings.generations) {
-      endGame(state, 'finish', ev, state.settings.generations === 1 ? p : null);
+      endGame(state, 'finish', ev, p);
     } else {
       pl.genScores.push(score);
       newGeneration(state, p, ev);

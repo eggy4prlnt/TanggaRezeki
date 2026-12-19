@@ -1,7 +1,7 @@
 // endscreen.js — layar akhir: peringkat dengan rincian skor (scoreOf.parts), penghargaan, 📸 Simpan Gambar,
 // 📤 Bagikan (gambar papan peringkat dari sharecard.js), 🔁 Main Lagi, 🚪 Keluar. Skor dan penghargaan dibaca dari
 // fungsi inti (core/score.js); tidak ada aturan di sini.
-import { scoreOf, awards as awardsOf } from '../core/score.js';
+import { scoreOf, awards as awardsOf, standings } from '../core/score.js';
 import { esc, meTag } from './describe.js';
 import { renderShareCard, shareImage, downloadBlob, shareFileName, presetLabel } from './sharecard.js';
 
@@ -9,9 +9,9 @@ const $ = s => document.querySelector(s);
 const PARTS = [['tiles', '📍 Petak'], ['retire', '🏁 Pensiun'], ['coins', '💰 Koin'], ['props', '🏪 Properti'], ['reqs', '💍 Syarat'],
   ['past', '👪 Generasi lalu']];
 
-// Data untuk gambar: diambil dari state akhir (urutan peringkat dari state.result).
+// Data untuk gambar: urutan peringkat dari standings() inti — sama persis dengan layar akhir.
 export function shareData(state, date = new Date()) {
-  const ranking = state.result?.ranking ?? [];
+  const { ranking } = standings(state);
   return {
     ranking, awards: awardsOf(state), date, settings: state.settings,
     players: state.players.map(p => ({ name: p.name, avatar: p.avatar, color: p.color })),
@@ -19,12 +19,23 @@ export function shareData(state, date = new Date()) {
   };
 }
 
+// Judul dan kalimat layar akhir, dari standings() inti. "Pensiun duluan" hanya bila peringkat 1 memang pensiun duluan.
+export function endHeadline(state) {
+  const r = standings(state), name = p => state.players[p]?.name ?? '—';
+  const win = r.winner != null ? name(r.winner) : '—';
+  if (r.reason === 'time') return { title: `🏆 ${win} memimpin saat waktu habis!`, tag: 'Batas waktu habis, pemenang dari skor.' };
+  const title = `🏆 ${win} menang!`;
+  if (r.retiredFirst) return { title, tag: 'Pensiun duluan dengan tenang.' };
+  if (r.finisher != null) return { title, tag: `${name(r.finisher)} pensiun duluan, tapi total skor ${win} paling tinggi.` };
+  return { title, tag: 'Menang dari total skor.' };
+}
+
 // o: { onAgain, onLeave, toast(title,msg,kind), againLabel, note }
 export function showEndScreen(state, me, o = {}) {
   let el = $('#end');
   if (!el) { el = document.createElement('section'); el.id = 'end'; el.className = 'screen'; document.body.appendChild(el); }
-  const r = state.result ?? { ranking: [], reason: 'finish' };
-  const win = state.players[r.winner ?? r.ranking[0]?.p];
+  const r = standings(state);
+  const head = endHeadline(state);
   const aw = awardsOf(state);
   const min = Math.floor((state.elapsedMs || 0) / 60000);
   const rows = r.ranking.map(({ p, total }, k) => {
@@ -39,8 +50,8 @@ export function showEndScreen(state, me, o = {}) {
       <span class="tot">${total}<small>poin</small></span></li>`;
   }).join('');
   el.innerHTML = `<div class="menu-card stick end-card" role="dialog" aria-labelledby="endTitle">
-    <h2 id="endTitle">🏆 ${win ? esc(win.name) : '—'} ${r.reason === 'time' ? 'memimpin saat waktu habis!' : 'menang!'}</h2>
-    <p class="tag">${r.reason === 'time' ? 'Batas waktu habis, pemenang dari skor.' : 'Pensiun duluan dengan tenang.'}
+    <h2 id="endTitle">${esc(head.title)}</h2>
+    <p class="tag">${esc(head.tag)}
       ${esc(presetLabel(state.settings))} · papan ${state.size} · ${min} menit · ${state.round} ronde.</p>
     <ol class="rank">${rows}</ol>
     ${aw.length ? `<h3 class="lb-h">Penghargaan</h3><div class="awards">${aw.map(a => `<div class="award" style="--c:${esc(state.players[a.p].color)}"><b>${esc(a.title)}</b><span>${esc(state.players[a.p].name)} · ${esc(a.why)}</span></div>`).join('')}</div>` : ''}

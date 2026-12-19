@@ -98,3 +98,33 @@ test('shareImage uses Web Share with files when supported, else falls back (no d
     share: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } } });
   assert.equal(cancel, 'cancelled');
 });
+
+test('R20: end screen and share image agree — 1-gen retiree is #1 on both, tag line fits the ending', async () => {
+  const { apply } = await import('../src/core/engine.js');
+  const { game, seqRand } = await import('./helpers.mjs');
+  const { shareData, endHeadline } = await import('../src/ui/endscreen.js');
+  globalThis.location ??= { origin: 'https://x.id', pathname: '/' };
+  const s = game({ settings: { generations: 1, rezeki: 'sedang', retire: 'ringan' },
+    players: [{ pos: 98, married: true, name: 'Ani' }, { pos: 20, coins: 5000, name: 'Budi' }] });
+  const { state } = apply(s, { type: 'ROLL', p: 0 }, seqRand([1, 99]));
+  assert.ok(state.over);
+  const d = shareData(state, date);
+  const L = shareLayout({ ...d, players: mkPlayers(2) });
+  assert.equal(L.rows[0].p, 0, 'share image #1 = retiree');
+  assert.equal(L.rows[0].highlight, true);
+  const h = endHeadline(state);
+  assert.match(h.title, /Ani menang/);
+  assert.equal(h.tag, 'Pensiun duluan dengan tenang.');
+  // Banyak generasi: pemenang dari skor, bukan yang pensiun → kalimat lain.
+  const m = game({ settings: { generations: 2, rezeki: 'sedang', retire: 'ringan' },
+    players: [{ pos: 98, married: true, gen: 2, name: 'Ani' }, { pos: 20, gen: 2, genScores: [500], name: 'Budi' }] });
+  const r2 = apply(m, { type: 'ROLL', p: 0 }, seqRand([1, 99])).state;
+  assert.equal(shareData(r2, date).ranking[0].p, 1);
+  const h2 = endHeadline(r2);
+  assert.match(h2.title, /Budi menang/);
+  assert.notEqual(h2.tag, 'Pensiun duluan dengan tenang.');
+  assert.match(h2.tag, /Ani pensiun duluan/);
+  // Waktu habis.
+  const t = apply(game(), { type: 'TIME_UP' }, seqRand([])).state;
+  assert.equal(endHeadline(t).tag, 'Batas waktu habis, pemenang dari skor.');
+});

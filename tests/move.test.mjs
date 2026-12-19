@@ -53,7 +53,7 @@ test('exact finish wins (retire mati)', () => {
   assert.deepEqual(o.ranking.map(x => x.p), [0, 1]);
   assert.ok(types(events).indexOf('retire') < types(events).indexOf('over'));
   assert.equal(state.over, true);
-  assert.deepEqual(state.result, { reason: 'finish', ranking: o.ranking, winner: 0 });
+  assert.deepEqual(state.result, { reason: 'finish', ranking: o.ranking, winner: 0, finisher: 0 });
   assert.equal(state.pending, null);
   assert.ok(!types(events).includes('turn'));
   throwsCode(() => apply(state, ROLL(1), seqRand([0])), 'game_over');

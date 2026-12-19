@@ -28,6 +28,29 @@ export function ranking(state) {
     .map(({ p, total }) => ({ p, total }));
 }
 
+// Peringkat akhir (Ruling R20): game 1 generasi yang selesai karena pensiun → yang pensiun (`finisher`) peringkat 1,
+// sisanya menurut skor. Banyak generasi atau waktu habis → murni menurut skor.
+export function finalRanking(state, finisher = null) {
+  const r = ranking(state);
+  if (finisher == null || state.settings.generations !== 1) return r;
+  return [...r.filter(x => x.p === finisher), ...r.filter(x => x.p !== finisher)];
+}
+
+// Hasil akhir untuk semua tampilan (layar akhir, gambar bagikan, toast): satu sumber, UI tidak memutuskan.
+// retiredFirst: peringkat 1 adalah orang yang pensiun duluan (yang mengakhiri game).
+export function standings(state) {
+  const r = state.result;
+  if (!r) return { reason: 'finish', ranking: [], winner: null, finisher: null, retiredFirst: false };
+  let rk = r.ranking ?? [];
+  const winner = r.winner ?? rk[0]?.p ?? null;
+  if (winner != null && rk[0]?.p !== winner) rk = [...rk.filter(x => x.p === winner), ...rk.filter(x => x.p !== winner)];
+  // Hasil lama tanpa `finisher`: game 1 generasi yang selesai = pemenangnya yang pensiun.
+  const finisher = r.finisher !== undefined ? r.finisher
+    : (r.reason === 'finish' && state.settings?.generations === 1 ? winner : null);
+  return { reason: r.reason, ranking: rk, winner, finisher,
+    retiredFirst: r.reason === 'finish' && finisher != null && finisher === winner };
+}
+
 const AWARDS = [
   { title: 'Korban Pinjol Sejati', stat: 'pinjol', why: n => `kena pinjol ${n}x` },
   { title: 'Raja Orang Dalam', stat: 'blocks', why: n => `menangkis ${n} serangan` },
