@@ -13,6 +13,7 @@ import { describe, esc, fmtDelta } from './describe.js';
 import { JURUS, cardDesc } from '../core/cards.js';
 import { rand } from './runtime.js';
 import { BatchQueue } from './queue.js';
+import { toastMs, pushToast } from './toastq.js';
 
 const $ = s => document.querySelector(s);
 const pick = arr => arr[rand(arr.length)];
@@ -150,7 +151,8 @@ function syncBoard(state, light = false) {
 
 async function animate(ev, d, ctx, D) {
   const p = ev.p, pl = D.players[p], me = ctx.me;
-  const toastD = () => d.title && toast(d.title, d.msg, d.kind);
+  const mine = p === me || ev.target === me || ev.owner === me;   // banner tentang pemain lokal tidak dibuang
+  const toastD = () => d.title && toast(d.title, d.msg, d.kind, mine);
   switch (ev.type) {
     case 'turn':
       D.turn = p;
@@ -240,7 +242,7 @@ async function animate(ev, d, ctx, D) {
       return B.squash(p);
     case 'nasib':
       SFX.play('card');
-      toast(`❓ NASIB: ${ev.title}`, `${pl.name} ambil kartu Nasib…`, 'jur');
+      toast(`❓ NASIB: ${ev.title}`, `${pl.name} ambil kartu Nasib…`, 'jur', mine);
       await sleep(700);
       SFX.play('dice');
       await B.rollDice3D(ev.roll, p);
@@ -296,7 +298,8 @@ async function animate(ev, d, ctx, D) {
 }
 
 async function animateEffect(ev, d, ctx, D) {
-  const p = ev.p, pl = D.players[p], toastD = () => d.title && toast(d.title, d.msg, d.kind);
+  const p = ev.p, pl = D.players[p], mine = p === ctx.me || ev.by === ctx.me;
+  const toastD = () => d.title && toast(d.title, d.msg, d.kind, mine);
   const attacked = () => { if (pl.bot && rand(100) < 75) setTimeout(() => say(p, pick(LINES.attacked)), 400 * factor); };
   switch (ev.kind) {
     case 'santet':
@@ -340,14 +343,14 @@ async function animateEffect(ev, d, ctx, D) {
   }
 }
 
-// ---------- toast: satu banner pada satu waktu (antrean) ----------
-// Bila antrean menumpuk, tiap banner tampil lebih singkat; yang paling lama dibuang (tetap ada di Riwayat).
+// ---------- toast: satu banner pada satu waktu (antrean, Ruling R27 di toastq.js) ----------
+// Lama tampil mengikuti panjang teks (tidak ikut kecepatan animasi); antrean maks 4, yang dibuang lebih dulu banner
+// yang bukan tentang pemain lokal (`mine`). Semua tetap ada di Riwayat.
 const toastQ = [];
 let toastBusy = false;
-export function toast(title, msg, kind = '') {
+export function toast(title, msg, kind = '', mine = false) {
   if (opts.instant === true || document.hidden) return;
-  toastQ.push({ title, msg, kind });
-  if (toastQ.length > 3) toastQ.splice(0, toastQ.length - 3);
+  pushToast(toastQ, { title, msg, kind, mine });
   if (!toastBusy) nextToast();
 }
 async function nextToast() {
@@ -359,8 +362,7 @@ async function nextToast() {
   el.setAttribute('role', 'status');
   el.innerHTML = `<b>${esc(t.title)}</b><small>${esc(t.msg)}</small>`;
   $('#toasts').replaceChildren(el);
-  const f = Math.max(factor, 0.25);   // tetap terbaca walau animasi dipercepat
-  await new Promise(r => setTimeout(r, (toastQ.length ? 1100 : 2400) * f));
+  await new Promise(r => setTimeout(r, toastMs(t, toastQ.length > 0)));
   el.classList.add('out');
   await new Promise(r => setTimeout(r, 220));
   el.remove();
