@@ -1,7 +1,7 @@
 // ui-describe.test.mjs — teks tampilan murni (src/ui/describe.js) dan perlengkapan runtime (src/ui/runtime.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describe, fmtClock, fmtDelta, playerInfo, decisionInfo, viewForTargets } from '../src/ui/describe.js';
+import { describe, fmtClock, fmtDelta, playerInfo, playerDetail, decisionInfo, viewForTargets } from '../src/ui/describe.js';
 import { makeCryptoRand, makeStorage, memoryStorage } from '../src/ui/runtime.js';
 import { createGame } from '../src/core/state.js';
 import { PRESETS } from '../src/core/settings.js';
@@ -168,4 +168,25 @@ test('playerInfo reqs carry keys and tabungan have/need from core BAL (wallet, R
   const r = playerInfo(viewFor(st, 0), 0).reqs;
   assert.deepEqual(r.map(x => x.key), ['nikah', 'rumah', 'tabungan']);
   assert.deepEqual([r[2].have, r[2].need, r[2].ok], [BAL.savingsMin - 1, BAL.savingsMin, false]);
+});
+
+test('playerDetail: public info only — card count, properties with rent, flags in words, stats (R29)', () => {
+  const st = game('seumur');
+  const board = getBoard(200), prop = board.properties[0];
+  st.owners[prop.tile] = 1;
+  st.players[1].cards = ['SANTET', 'ORDAL']; st.players[1].skip = 1; st.players[1].reverse = true; st.players[1].debt = 20;
+  st.players[1].stats.attacksSent = 3; st.players[1].bot = false;
+  const v = viewFor(st, 0);
+  const d = playerDetail(v, 1, 0, [true, false, true, true]);
+  assert.equal(d.cards, 2);
+  assert.ok(!JSON.stringify(d).includes('SANTET') && !JSON.stringify(d).includes('ORDAL'), 'no card ids of others');
+  assert.deepEqual(d.props, [{ tile: prop.tile, name: prop.name, rent: prop.rent ?? null }]);
+  assert.deepEqual(d.flags, ['Ditilang 1 giliran', 'Lemparan berikutnya mundur']);
+  assert.equal(d.status, 'Terputus');
+  assert.equal(d.debt, 20); assert.equal(d.me, false); assert.equal(d.gen, '1/2');
+  assert.equal(d.stats.find(x => x.label === 'Serangan dikirim').n, 3);
+  assert.equal(d.reqs.length, 3);
+  const k = playerDetail(viewFor(game('kilat'), 0), 0, 0);
+  assert.equal(k.coins, null); assert.deepEqual(k.props, []); assert.deepEqual(k.reqs, []); assert.equal(k.me, true);
+  assert.ok(!k.stats.some(x => x.label === 'Kena pinjol'), 'pinjol stat only with Rezeki');
 });

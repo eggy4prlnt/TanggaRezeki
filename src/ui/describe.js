@@ -174,6 +174,31 @@ export function playerInfo(state, i, online) {
   };
 }
 
+// Kalimat bendera status untuk popover detail pemain (label pendek dari playerInfo → kalimat).
+const FLAG_TEXT = { '🚓': pl => `Ditilang ${pl.skip} giliran`, '↩️': () => 'Lemparan berikutnya mundur',
+  '🤖': () => 'Autopilot (dimainkan otomatis)', '📴': () => 'Terputus' };
+const STAT_ROWS = [['attacksSent', '🗡️', 'Serangan dikirim'], ['attacksTaken', '🎯', 'Serangan diterima'], ['blocks', '🛡️', 'Serangan ditangkis'],
+  ['snakes', '🐍', 'Kena ular'], ['ladders', '🪜', 'Naik tangga'], ['pinjol', '📱', 'Kena pinjol']];
+
+// Detail satu pemain untuk popover klik di daftar pemain. Hanya data publik dari state tampilan: kartu lawan
+// hanya jumlahnya. Hasil: { name, avatar, color, me, status|null, gen|null, phase, pos, size, cards, flags:[teks],
+// coins|null, debt|null, props:[{tile,name,rent}], reqs (dari playerInfo), stats:[{icon,label,n}] }
+export function playerDetail(state, i, me, online) {
+  const pl = state.players[i], info = playerInfo(state, i, online), board = boardOf(state);
+  const status = pl.bot ? 'Bot' : online && online[i] === false ? 'Terputus' : pl.autopilot ? 'Autopilot' : null;
+  const flags = info.flags.filter(f => f.icon !== '🤖' && f.icon !== '📴')   // keduanya sudah tampil sebagai status
+    .map(f => (FLAG_TEXT[f.icon] ? FLAG_TEXT[f.icon](pl) : f.label));
+  const props = state.settings.rezeki ? (board.properties ?? []).filter(x => state.owners?.[x.tile] === i)
+    .map(x => ({ tile: x.tile, name: x.name, rent: x.rent ?? null })) : [];
+  const stats = pl.stats ? STAT_ROWS.filter(([k]) => typeof pl.stats[k] === 'number' && (k !== 'pinjol' || state.settings.rezeki))
+    .map(([k, icon, label]) => ({ icon, label, n: pl.stats[k] })) : [];
+  return {
+    name: pl.name, avatar: pl.avatar, color: pl.color, me: i === me, status,
+    gen: state.settings.generations > 1 ? `${pl.gen}/${state.settings.generations}` : null, phase: info.phase, pos: pl.pos, size: state.size, cards: info.cards, flags,
+    coins: info.coins, debt: info.debt, house: state.settings.rezeki ? !!pl.house : null, props, reqs: info.reqs, stats,
+  };
+}
+
 // Isi modal keputusan beli/sogok untuk pending milik saya: harga dan saldo selalu terlihat.
 // Hasil: { title, body, saldo, yes, no } (HTML aman: nama dari papan/state di-escape).
 export function decisionInfo(state, pend, me) {

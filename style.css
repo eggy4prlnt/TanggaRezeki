@@ -399,3 +399,20 @@ button.stick:disabled{opacity:.5;cursor:default}
 .wallet .wreq.ok{background:#dcf7e9;border-color:#24B988;color:#0f6b4b}
 @keyframes wup{0%{transform:scale(1)}30%{transform:scale(1.35);color:#18a06f}100%{transform:scale(1)}}
 @keyframes wdown{0%{transform:scale(1)}30%{transform:scale(1.35);color:#d1293f}100%{transform:scale(1)}}
+
+/* kartu pemain bisa diklik → popover detail (Ruling R29) */
+#plist .pc{cursor:pointer}
+#plist .pc:focus-visible{outline:3px solid #24B988;outline-offset:2px}
+#plist .pc.open{box-shadow:0 5px 0 var(--ink),0 0 0 3px #4363d8aa}
+.pdetail{position:fixed;z-index:8;width:300px;max-width:calc(100vw - 20px);overflow:auto;padding:10px 14px 12px;border-radius:14px;background:#fffaf0;font-size:14px;animation:tin .15s ease-out}
+.pdetail .pdh{display:flex;gap:10px;align-items:center;margin-bottom:6px}
+.pdetail .pdh .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px;background:var(--c);border:2px solid var(--ink);flex:none}
+.pdetail .pdh b{font-size:16px;display:block}
+.pdetail .pdh small{color:#5a6080;font-weight:800}
+.pdetail .pdf{margin:0 0 6px;font-weight:800;color:#b5179e;font-size:13px}
+.pdetail h4{margin:8px 0 2px;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:#5a6080}
+.pdetail ul{list-style:none;margin:0;padding:0}
+.pdetail li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dashed #e4e8f2;font-weight:700}
+.pdetail li b{white-space:nowrap}
+.pdetail li.ok b{color:#0f6b4b}
+.pdetail li.no b,.pdetail li.bad b{color:#c0263a}

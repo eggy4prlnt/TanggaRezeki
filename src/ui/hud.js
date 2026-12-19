@@ -3,7 +3,7 @@
 // `send(action)` yang disuntikkan app. Kartu lawan tidak pernah ditampilkan (state hanya memuat jumlahnya).
 import { JURUS, cardDesc } from '../core/cards.js';
 import { validTargets } from '../core/rules/jurus.js';
-import { esc, meTag, fmtClock, playerInfo, decisionInfo, viewForTargets } from './describe.js';
+import { esc, meTag, fmtClock, playerInfo, playerDetail, decisionInfo, viewForTargets } from './describe.js';
 import * as SFX from './sfx.js';
 import * as PREFS from './prefs.js';
 import * as B from './board3d.js';
@@ -16,6 +16,7 @@ const H = {
   modal: null,          // { kind: 'decision'|'target'|'info', key, resolve }
   onModal: null,        // pengait uji: dipanggil (kind) tiap modal keputusan tampil
   auto: null,           // mode otomatis: (pending) → action untuk diklik
+  detail: null,         // kursi yang popover detailnya terbuka (Ruling R29)
 };
 export function configure(o) { Object.assign(H, o); }
 
@@ -37,6 +38,9 @@ export function renderHud(state, mySeat, extra = {}) {
     const money = info.coins != null
       ? `<span class="coin" title="Koin">💰 ${info.coins}</span>${info.debt != null ? `<span class="debt" title="Utang pinjol">🧾${info.debt}</span>` : ''}` : '';
     const reqs = info.reqs.map(r => `<span class="req${r.ok ? ' ok' : ''}" title="${r.label}${r.ok ? ' ✓' : ' (belum)'}">${r.icon}</span>`).join('');
+    d.tabIndex = 0; d.setAttribute('role', 'button'); d.dataset.i = i;
+    d.setAttribute('aria-label', `Detail ${p.name}`); d.setAttribute('aria-expanded', String(H.detail === i));
+    if (H.detail === i) d.classList.add('open');
     d.innerHTML = `<div class="av">${esc(p.avatar)}</div>
       <div class="nm"><span class="nmt">${esc(p.name)}${i === mySeat && meTag(p.name) ? ' <em>(kamu)</em>' : ''}</span>
         <span class="ph">${info.gen ? `<b class="gen">${info.gen}</b> ` : ''}${esc(info.phase)}${flags ? ' ' + flags : ''}</span>
@@ -45,7 +49,9 @@ export function renderHud(state, mySeat, extra = {}) {
     frag.appendChild(d);
   });
   pl.replaceChildren(frag);
+  wirePlist(pl);
   renderWallet(state, mySeat);
+  if (H.detail != null) renderDetail();
   const cur = state.players[turnP];
   if (cur && !state.over) {
     $('#turnName').textContent = turnP === mySeat ? 'Giliranmu!' : `Giliran ${cur.name}`;
@@ -91,6 +97,78 @@ function renderWallet(state, me) {
   const box = $('#walletReqs');
   if (box.innerHTML !== reqs) box.innerHTML = reqs;
   box.hidden = !reqs;
+}
+
+// ---------- detail pemain: klik kartu di daftar pemain (Ruling R29) ----------
+// Satu popover; tutup dengan klik di luar, Esc, atau klik kartu yang sama. Isi dari playerDetail (data publik saja).
+let plistWired = false;
+function wirePlist(pl) {
+  if (plistWired) return;
+  plistWired = true;
+  const toggle = el => {
+    const i = +el.dataset.i, refocus = el === document.activeElement;
+    H.detail = H.detail === i ? null : i;
+    renderHud(H.state, H.me);
+    if (refocus) document.querySelector(`#plist .pc[data-i="${i}"]`)?.focus({ preventScroll: true });
+  };
+  pl.addEventListener('click', e => { const el = e.target.closest('.pc'); if (el) toggle(el); });
+  pl.addEventListener('keydown', e => {
+    const el = e.target.closest('.pc');
+    if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(el); }
+  });
+  document.addEventListener('pointerdown', e => {
+    if (H.detail == null || e.target.closest?.('#plist .pc, #pdetail')) return;
+    closeDetail();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && H.detail != null) closeDetail(); });
+}
+function closeDetail() {
+  const i = H.detail;
+  H.detail = null;
+  $('#pdetail')?.remove();
+  if (H.state) renderHud(H.state, H.me);
+  document.querySelector(`#plist .pc[data-i="${i}"]`)?.focus({ preventScroll: true });
+}
+function renderDetail() {
+  const s = H.state, i = H.detail;
+  if (!s || !s.players[i] || !$('#hud') || $('#hud').classList.contains('hidden')) { H.detail = null; $('#pdetail')?.remove(); return; }
+  const d = playerDetail(s, i, H.me, H.online);
+  const row = (icon, label, val, cls = '') => `<li class="${cls}"><span>${icon} ${label}</span><b>${val}</b></li>`;
+  const rows = [
+    row('📍', esc(d.phase), `petak ${d.pos}/${d.size}`),
+    row('🃏', 'Kartu Jurus', d.cards),
+    ...(d.coins != null ? [row('💰', 'Koin', d.coins)] : []),
+    ...(d.debt != null ? [row('🧾', 'Utang', d.debt, 'bad')] : []),
+    ...(d.house ? [row('🏠', 'Rumah', 'punya')] : []),
+  ].join('');
+  const props = d.props.length ? `<h4>Properti</h4><ul>${d.props.map(x => row('🏪', `${esc(x.name)} <small>(petak ${x.tile})</small>`, x.rent != null ? `sewa ${x.rent}` : '')).join('')}</ul>` : '';
+  const reqs = d.reqs.length ? `<h4>Syarat pensiun</h4><ul>${d.reqs.map(r => {
+    const [icon, name] = REQ_NAME[r.key] ?? [r.icon, r.label];
+    return row(icon, name, r.need != null ? `${r.have}/${r.need}${r.ok ? ' ✓' : ''}` : (r.ok ? '✓' : 'belum'), r.ok ? 'ok' : 'no');
+  }).join('')}</ul>` : '';
+  const stats = d.stats.length ? `<h4>Sejauh ini</h4><ul>${d.stats.map(x => row(x.icon, x.label, x.n)).join('')}</ul>` : '';
+  const html = `<div class="pdh"><span class="av" style="--c:${esc(d.color)}">${esc(d.avatar)}</span>
+      <div><b>${esc(d.name)}${d.me && meTag(d.name) ? ' <em>(kamu)</em>' : ''}</b>
+      <small>${[d.status, d.gen ? `Generasi ${d.gen}` : null].filter(Boolean).map(esc).join(' · ')}</small></div></div>
+    ${d.flags.length ? `<p class="pdf">${d.flags.map(esc).join(' · ')}</p>` : ''}
+    <ul>${rows}</ul>${props}${reqs}${stats}`;
+  let el = $('#pdetail');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pdetail'; el.className = 'pdetail stick'; el.setAttribute('role', 'dialog');
+    $('#hud').appendChild(el);
+  }
+  el.setAttribute('aria-label', `Detail ${d.name}`);
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }   // tanpa kedip bila isi sama
+  const card = document.querySelector(`#plist .pc[data-i="${i}"]`);
+  if (!card) return;
+  const r = card.getBoundingClientRect(), h = el.offsetHeight;
+  const bottomLimit = innerHeight - 210;                       // jangan menutupi tangan kartu / tombol dadu
+  let top = r.top;
+  if (top + h > bottomLimit) top = Math.max(8, Math.min(r.bottom, bottomLimit) - h);   // dekat bawah: balik ke atas
+  el.style.left = `${Math.round(r.right + 10)}px`;
+  el.style.top = `${Math.round(top)}px`;
+  el.style.maxHeight = `${Math.max(160, bottomLimit - 8)}px`;
 }
 
 // Warna teks yang terbaca di atas warna pemain (kuning/hijau muda → tinta gelap).
