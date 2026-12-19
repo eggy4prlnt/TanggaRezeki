@@ -5,7 +5,8 @@
 // Skenario (berurutan; tiap langkah dicatat dengan waktu, screenshot ke tools/out/online/):
 //  1. A (Yuyun) Buat Room → B (Budi) gabung lewat link ?room=KODE, C (Cici) lewat kode di menu. D mencoba nama
 //     dipakai / password salah (pesan penolakan). Host ganti preset (klien melihatnya), properti nyala, tambah bot.
-//  2. Mulai; semua browser "diklik" seperti manusia (LEMPAR DADU, tombol modal). Beberapa giliran.
+//  2. Mulai; semua browser "diklik" seperti manusia (LEMPAR DADU, tombol modal, OKE kartu besar R44). Beberapa giliran.
+//     D membuka link di tengah game → masuk sebagai penonton (R47), menonton sampai akhir, dapat kursi di Main Lagi.
 //  3. C refresh → kembali ke kursinya lewat token.
 //  4. Server dimatikan di tengah game → semua melihat "Menyambung ulang…"; server dinyalakan lagi (DB sama) → semua
 //     kembali ke kursinya, game lanjut.
@@ -65,13 +66,15 @@ async function stopServer() {
 
 // Klik otomatis "seperti manusia" di tiap halaman (dipasang sebelum skrip halaman, bertahan saat refresh).
 // window.__hold = true → dialog keputusan (beli/sogok) dibiarkan terbuka (tangkis tetap dijawab).
+// window.__holdCard = true → kartu besar Jurus/Nasib (R44) dibiarkan terbuka (giliran sendiri menunggu OKE, R46).
 const DRIVER = `
   localStorage.setItem('tr.prefs.v1', JSON.stringify({ speed: 'fast', music: false, sfx: false, quality: 'low', chat: false }));
-  window.__drive = false; window.__hold = false;
+  window.__drive = false; window.__hold = false; window.__holdCard = false;
   setInterval(() => {
     if (!window.__drive) return;
     const $ = s => document.querySelector(s);
     if (!$('#netOverlay') || !$('#netOverlay').classList.contains('hidden')) return;
+    if (!window.__holdCard && $('#cardDlg') && !$('#cardDlg').classList.contains('hidden')) { $('#cdOk')?.click(); return; }
     const modal = $('#modal') && !$('#modal').classList.contains('hidden');
     if (modal) {
       const h3 = $('#mbox h3')?.textContent || '';
@@ -273,13 +276,19 @@ async function main() {
   const s2 = await Promise.all([A, B, C].map(st));
   check('turns are being played', s2.every(s => s.seq > 3), JSON.stringify(s2.map(s => [s.owner, s.seat, s.seq, s.round])));
   await B.shot('06-game-client.png');
-  // reject: game sudah mulai
+  // R47: game sudah mulai → D masuk lewat link sebagai penonton
   await joinAs(D, 'Dodi');
-  const rej3 = await D.until(`(() => { const m = document.querySelector('#menuMsg'); return !m.classList.contains('hidden') && m.textContent; })()`, 45000);
-  check('reject sudah_mulai message', rej3 === 'Game sudah mulai', rej3);
-  for (const pr of D.problems) check('no page errors (D)', false, pr);
-  D.problems = [];
-  try { bD.proc.kill(); } catch {}   // D selesai: hemat CPU
+  const specD = await D.until(`window.__game.screen === 'game' && window.__game.session.spectator && window.__game.session.mySeat === null
+    && !document.querySelector('#specPill').classList.contains('hidden') && document.querySelector('#specPill').textContent`, 45000);
+  check('late joiner via link watches as a spectator ("Kamu menonton")', /Kamu menonton/.test(specD || ''), specD);
+  const dHud = await D.ev(`({ roll: getComputedStyle(document.querySelector('#btnRoll')).display, hand: document.querySelectorAll('#hand .card').length,
+    players: window.__game.state.players.length })`);
+  check('spectator has no dice/hand and is not a player', dHud.roll === 'none' && dHud.hand === 0 && dHud.players === 4, JSON.stringify(dHud));
+  const dSeq = (await st(D)).seq;
+  check('spectator keeps receiving state', !!(await D.until(`window.__game.lastSeq > ${dSeq}`, 30000)));
+  const cnt = await A.until(`!document.querySelector('#specPill').classList.contains('hidden') && document.querySelector('#specPill').textContent`, 30000);
+  check('players see the spectator count', /1/.test(cnt || ''), cnt);
+  await D.shot('06b-spectator.png');
 
   // ---------- 3. klien refresh → kembali lewat token ----------
   const seatC = (await st(C)).seat;
@@ -332,8 +341,10 @@ async function main() {
   // Harness saja: majukan semua bidak ke dekat finis lewat host di halaman (supaya game selesai dalam waktu uji).
   await NEW.ev(`window.__game.session.client.conn.send({ type: 'DEV', op: 'near_end' })`);
   t = Date.now();
-  const ended = await Promise.all([NEW, OTHER, OLD].map(P => P.until(`!!document.querySelector('#end')`, 240000)));
-  check('end screen on all players', ended.every(Boolean), `${((Date.now() - t) / 1000).toFixed(0)} s`);
+  const ended = await Promise.all([NEW, OTHER, OLD, D].map(P => P.until(`!!document.querySelector('#end')`, 400000)));
+  check('end screen on all players and the spectator', ended.every(Boolean), `${((Date.now() - t) / 1000).toFixed(0)} s`);
+  const fin = await NEW.ev(`window.__game.state.result.finishers.length + '/' + window.__game.state.players.length`);
+  check('R45: game ends when 3 of 4 have finished', fin === '3/4', fin);
   await sleep(2500);
   await NEW.shot('12-end-host.png');
   await OLD.shot('13-end-client.png');
@@ -401,12 +412,17 @@ async function main() {
   check('Main Lagi → everyone in the same lobby (same code)', lobH === code && lobA === code && lobO === code, `${lobH} ${lobA} ${lobO}; note=${!!noteO}`);
   const sameSet = await OLD.ev(`document.querySelector('#lbSet button.on[data-k="size"]').textContent + '/' + document.querySelector('#lbSet button.on[data-k="property"]').textContent`);
   check('same settings in the new lobby', sameSet === '150/Nyala', sameSet);
+  await D.ev(`document.querySelector('#btnAgain').click()`);
+  const dSeat = await D.until(`window.__game.screen === 'lobby' && !window.__game.session.spectator && window.__game.session.mySeat`, 15000);
+  check('R47: Main Lagi gives the spectator a free seat', dSeat >= 1, `seat ${dSeat}`);
+  await D.shot('16b-spectator-seated.png');
   await sleep(500);
   await NEW.shot('16-lobby-again-host.png');
 
   // ---------- 8. mode lawan bot tetap lokal ----------
-  for (const P of [NEW, OTHER, OLD]) for (const pr of P.problems) check(`no page errors (${P.name})`, false, pr);
-  for (const P of [NEW, OTHER, OLD]) { P.problems = []; await P.close(); }
+  for (const P of [NEW, OTHER, OLD, D]) for (const pr of P.problems) check(`no page errors (${P.name})`, false, pr);
+  for (const P of [NEW, OTHER, OLD, D]) { P.problems = []; await P.close(); }
+  try { bD.proc.kill(); } catch {}
   const Bot = await bA.newPage();
   await Bot.go(BASE + '?dev=1&fps=' + FPS);
   await Bot.ev(`document.querySelector('#btnBotMode').click()`);
