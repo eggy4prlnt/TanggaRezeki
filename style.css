@@ -273,11 +273,23 @@ button.stick:disabled{opacity:.5;cursor:default}
 .colrow .col{width:30px;height:30px;border:2px solid var(--ink);border-radius:50%;padding:0}
 .colrow .col.on{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--ink)}
 .avrow button:focus-visible,.colrow button:focus-visible,.seats .x:focus-visible,.presets button:focus-visible,.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.joinrow{display:flex;gap:8px}
-.joinrow input{min-width:0;flex:1}
 #inCode{letter-spacing:4px;text-transform:uppercase;font-weight:900}
-.joinrow .stick{padding:0 16px;font-weight:900;font-size:17px;background:var(--green);color:#fff}
-.menu-msg{margin:-4px 0 0;padding:8px 12px;border:2px solid #a91d30;border-radius:12px;background:#ffe9ec;color:#a91d30;font-weight:800;font-size:14px}
+/* Menu dua langkah (R26) */
+#menuMain{width:min(540px,94vw)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px}
+.choice button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 10px 16px;font-weight:900;font-size:22px;border-radius:18px}
+.choice button span{font-size:40px;line-height:1.1}
+.choice button small{font-size:13px;font-weight:800;color:#454c6d}
+.menu-row.sub{gap:8px}
+.menu-row.sub button{flex:1;padding:9px 6px;font-weight:900;font-size:14px;border-radius:12px;box-shadow:0 4px 0 var(--ink)}
+.profile{display:flex;flex-direction:column;gap:14px}
+.profile-slot:empty,.msg-slot:empty{display:none}
+.form-actions{display:flex;gap:10px}
+.form-actions .big{width:auto}
+#btnFormBack{flex:0 0 auto;font-size:17px;padding:14px 16px}
+.form-actions .yellow{flex:1}
+#inPass{margin-top:4px}
+.menu-msg{margin:0;padding:8px 12px;border:2px solid #a91d30;border-radius:12px;background:#ffe9ec;color:#a91d30;font-weight:800;font-size:14px}
 .shead h2{margin:0;font-size:26px;font-weight:900}
 
 /* lobby */

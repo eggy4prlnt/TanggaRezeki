@@ -117,7 +117,7 @@ async function main() {
   const [A, ...clients] = pages;
   // host: fps 10 (animasinya menentukan jeda bot); klien: fps 2 (hemat CPU; tween tetap berbasis waktu)
   await A.go(BASE + '?dev=1&fps=10');
-  await A.ev(`(() => { document.querySelector('#inName').value = 'Yuyun'; document.querySelector('#btnCreate').click(); })()`);
+  await A.ev(`(() => { document.querySelector('#btnChooseCreate').click(); document.querySelector('#inName').value = 'Yuyun'; document.querySelector('#btnCreate').click(); })()`);
   const code = await A.until(`window.__game.screen === 'lobby' && window.__game.session.code`, 60000);
   check('host membuat room', !!code, code);
   if (!code) throw new Error('no room');

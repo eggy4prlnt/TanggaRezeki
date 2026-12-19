@@ -18,7 +18,9 @@
 <body>
   <div id="scene"></div>
 
-  <!-- ===== Menu utama ===== -->
+  <!-- ===== Menu utama =====
+       Langkah 1 (#menuMain): pilih Buat Room atau Gabung Room. Langkah 2 (#menuForm): profil + konfirmasi (gabung juga
+       meminta kode). Lawan bot (#menuBot). #profileBox dipindah ke kartu yang sedang tampil (menu.js). -->
   <section id="menu" class="screen">
     <div class="menu-card stick" id="menuMain">
       <div class="logo">
@@ -29,28 +31,37 @@
         </div>
       </div>
       <p class="tag">Ular tangga perjalanan hidup WNI. Dari lahir sampai pensiun, saling ngerjain di jalan.</p>
-      <label class="fld">Nama kamu
-        <input id="inName" maxlength="14" value="Kamu" autocomplete="nickname">
-      </label>
-      <div class="fld">Avatar &amp; warna
-        <div class="avrow" id="avatarRow" role="radiogroup" aria-label="Pilih avatar"></div>
-        <div class="colrow" id="colorRow" role="radiogroup" aria-label="Pilih warna"></div>
+      <div class="choice">
+        <button type="button" class="stick yellow" id="btnChooseCreate"><span aria-hidden="true">🏠</span>BUAT ROOM<small>Jadi host, ajak teman</small></button>
+        <button type="button" class="stick yellow" id="btnChooseJoin"><span aria-hidden="true">🚪</span>GABUNG ROOM<small>Punya kode dari teman</small></button>
       </div>
-      <button class="stick big yellow" id="btnCreate">🏠 BUAT ROOM</button>
-      <form class="fld" id="joinForm" autocomplete="off">Gabung room
-        <div class="joinrow">
-          <input id="inCode" maxlength="6" placeholder="KODE" aria-label="Kode room" spellcheck="false">
-          <input id="inPass" class="hidden" maxlength="20" placeholder="Password" aria-label="Password room">
-          <button type="submit" class="stick" id="btnJoin">GABUNG</button>
-        </div>
-      </form>
-      <p class="menu-msg hidden" id="menuMsg" role="alert"></p>
-      <button class="stick big" id="btnBotMode">🤖 MAIN LAWAN BOT</button>
-      <div class="menu-row"><button class="stick big" id="btnMenuGuide">📖 PANDUAN</button><button class="stick big" id="btnMenuSettings">⚙️ PENGATURAN</button></div>
+      <div class="menu-row sub">
+        <button type="button" class="stick" id="btnBotMode">🤖 Main lawan bot</button>
+        <button type="button" class="stick" id="btnMenuGuide">📖 Panduan</button>
+        <button type="button" class="stick" id="btnMenuSettings">⚙️ Pengaturan</button>
+      </div>
+      <div class="msg-slot"></div>
     </div>
+
+    <form class="menu-card stick hidden" id="menuForm" autocomplete="off" novalidate>
+      <div class="shead"><h2 id="formTitle">🏠 Buat Room</h2></div>
+      <div class="fld" id="codeFld">
+        <label for="inCode">Kode room</label>
+        <input id="inCode" maxlength="6" placeholder="ABC234" spellcheck="false" autocapitalize="characters">
+        <input id="inPass" class="hidden" maxlength="20" placeholder="Password" aria-label="Password room">
+      </div>
+      <div class="profile-slot"></div>
+      <div class="msg-slot"></div>
+      <div class="form-actions">
+        <button type="button" class="stick big" id="btnFormBack">← Kembali</button>
+        <button type="submit" class="stick big yellow" id="btnCreate">BUAT ROOM</button>
+        <button type="submit" class="stick big yellow" id="btnJoin">GABUNG</button>
+      </div>
+    </form>
 
     <div class="menu-card stick hidden" id="menuBot">
       <div class="shead"><h2>🤖 Main Lawan Bot</h2><button class="stick sm" id="btnBotBack" aria-label="Kembali ke menu">✕</button></div>
+      <div class="profile-slot"></div>
       <div class="fld">Jumlah bot
         <div class="stepper">
           <button class="stick sm" id="botMinus" aria-label="Kurangi bot">−</button>
@@ -64,6 +75,17 @@
       </div>
       <button class="stick big yellow" id="btnStart">MULAI MAIN</button>
     </div>
+
+    <div id="profileBox" class="profile">
+      <label class="fld">Nama kamu
+        <input id="inName" maxlength="14" value="Kamu" autocomplete="nickname">
+      </label>
+      <div class="fld">Avatar &amp; warna
+        <div class="avrow" id="avatarRow" role="radiogroup" aria-label="Pilih avatar"></div>
+        <div class="colrow" id="colorRow" role="radiogroup" aria-label="Pilih warna"></div>
+      </div>
+    </div>
+    <p class="menu-msg hidden" id="menuMsg" role="alert"></p>
   </section>
 
   <!-- ===== Lobby ===== -->

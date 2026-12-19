@@ -176,6 +176,12 @@ async function main() {
   // ---------- 1. menu, buat room, gabung lewat link ----------
   await A.go(url());
   await A.shot('01-menu.png');
+  // Menu dua langkah (R26): langkah 1 hanya pilihan; Buat Room → profil + konfirmasi.
+  const shown = sel => `!document.querySelector('${sel}').classList.contains('hidden')`;
+  check('menu step 1: Buat/Gabung choice shown, form hidden', await A.ev(`${shown('#menuMain')} && !(${shown('#menuForm')})`));
+  await A.ev(`document.querySelector('#btnChooseCreate').click()`);
+  check('menu step 2a: profile + Buat room button, no code field', await A.ev(
+    `${shown('#menuForm')} && ${shown('#btnCreate')} && !!document.querySelector('#menuForm #inName') && document.querySelector('#codeFld').classList.contains('hidden')`));
   await A.ev(`(() => { document.querySelector('#inName').value = 'Yuyun'; document.querySelectorAll('#avatarRow button')[1].click();
     document.querySelectorAll('#colorRow button')[3].click(); document.querySelector('#btnCreate').click(); })()`);
   let t = Date.now();
@@ -187,13 +193,13 @@ async function main() {
 
   const joinAs = async (P, name, extra = '') => {
     await P.go(BASE + `?room=${code}&dev=1&fps=${FPS}${extra}`);
-    const pre = await P.ev(`document.querySelector('#inCode').value`);
+    const pre = await P.ev(`${shown('#menuForm')} && ${shown('#btnJoin')} && ${shown('#codeFld')} && document.querySelector('#inCode').value`);
     await P.ev(`(() => { document.querySelector('#inName').value = '${name}'; document.querySelector('#btnJoin').click(); })()`);
     return pre;
   };
   t = Date.now();
   const preB = await joinAs(B, 'Budi');
-  check('?room=CODE pre-fills the join form', preB === code, preB);
+  check('?room=CODE opens step 2b (Gabung) with the code filled in', preB === code, preB);
   const okB = await B.until(`window.__game.screen === 'lobby'`, 45000);
   check('B joins via link → lobby', !!okB, `${((Date.now() - t) / 1000).toFixed(1)} s`);
   await joinAs(C, 'Cici');
@@ -203,6 +209,7 @@ async function main() {
   await joinAs(D, 'Budi');
   const rej1 = await D.until(`(() => { const m = document.querySelector('#menuMsg'); return !m.classList.contains('hidden') && m.textContent; })()`, 45000);
   check('reject nama_dipakai message', rej1 === 'Nama itu sudah dipakai di room ini', rej1);
+  check('after reject the Gabung form stays open with the code', await D.ev(`${shown('#menuForm')} && ${shown('#btnJoin')} && document.querySelector('#inCode').value === '${code}'`));
   await D.shot('02-reject-name.png');
 
   // Host: preset, properti, password, bot

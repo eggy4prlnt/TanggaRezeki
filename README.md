@@ -6,8 +6,9 @@ Three.js dan PeerJS diambil dari CDN; pemain saling tersambung langsung (WebRTC)
 
 ## Cara main singkat
 
-1. Isi nama, pilih avatar dan warna. **Buat Room** → bagikan link (tombol SALIN LINK) ke teman. Teman membuka link,
-   lalu **Gabung Room**. Atau **Main Lawan Bot** untuk main sendiri.
+1. Menu awal punya dua pilihan: **🏠 Buat Room** atau **🚪 Gabung Room**. Buat Room → isi nama, avatar, warna →
+   bagikan link (tombol SALIN LINK) ke teman. Teman membuka link: form Gabung langsung terbuka dengan kodenya, tinggal
+   isi nama lalu **GABUNG**. Atau **🤖 Main lawan bot** untuk main sendiri.
 2. Di lobby, host memilih preset (**🏃 Kilat**, **🎲 Normal**, **🏠 Seumur Hidup**) atau mengatur sendiri, menambah bot,
    lalu menekan **MULAI**.
 3. Di giliranmu: boleh pakai 1 kartu Jurus dulu (maks. 3 di tangan), lalu **LEMPAR DADU**. Tangga naik, ular turun,
