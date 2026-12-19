@@ -3,7 +3,9 @@
 // restart server atau refresh browser melanjutkan room.
 //
 // Env: PORT (bawaan 8080), HOST (0.0.0.0), DB_PATH (./data/tangga-rezeki.db), MAX_ROOMS (500), MAX_CONNS (2000),
-//      MAX_CONNS_PER_IP (0 = tanpa batas), TRUST_PROXY (1 = alamat klien dari X-Forwarded-For, untuk batas per-IP).
+//      MAX_CONNS_PER_IP (0 = tanpa batas), TRUST_PROXY (1 = alamat klien dari X-Forwarded-For, untuk batas per-IP),
+//      TR_DEV_HOOKS (1 = pesan uji DEV{op:'near_end'} memajukan semua bidak ke dekat finis — HANYA untuk alat uji
+//      tools/online-check.mjs; jangan pernah dinyalakan di server sungguhan).
 // Pengerasan: pesan maks 16 KB, batas laju per koneksi, batas room/koneksi, pesan pertama harus CREATE/HELLO dalam
 // 10 detik, ping WebSocket tiap 30 detik (socket mati diputus), semua pesan divalidasi (HostSession).
 import { createServer as httpServer } from 'node:http';
@@ -98,7 +100,11 @@ export async function createServer(opts = {}) {
       let m;
       try { m = JSON.parse(data.toString()); } catch { return; }
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') return;
-      if (routed) { msgCb?.(m); return; }
+      if (routed) {
+        if (opts.devHooks && m.type === 'DEV' && m.op === 'near_end') return devNearEnd(routed.code);
+        msgCb?.(m);
+        return;
+      }
       // Pesan pertama: CREATE (room baru, pengirim jadi pemilik) atau HELLO{code}.
       let code;
       if (m.type === MSG.CREATE) {
@@ -115,6 +121,7 @@ export async function createServer(opts = {}) {
       } else return reject(REJECT.BAD);
       clearTimeout(helloTimer);
       routed = {
+        code,
         send,
         onMessage(cb) { msgCb = cb; },
         onClose(cb) { closeCbs.push(cb); if (closed) cb(); },
@@ -133,6 +140,14 @@ export async function createServer(opts = {}) {
       for (const cb of closeCbs) cb();
     });
     ws.on('error', () => {});
+  }
+
+  // Alat uji saja (TR_DEV_HOOKS=1): semua bidak ke dekat finis supaya game selesai dalam waktu uji.
+  function devNearEnd(code) {
+    const h = rooms.get(code), s = h?.state;
+    if (!s || s.over) return;
+    s.players.forEach(p => { p.pos = s.size - 3; p.married = true; });
+    h._commit([]);
   }
 
   const beat = setInterval(() => {
@@ -180,6 +195,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     maxConns: Number(env.MAX_CONNS) || 2000,
     maxConnsPerIp: Number(env.MAX_CONNS_PER_IP) || 0,
     trustProxy: env.TRUST_PROXY === '1',
+    devHooks: env.TR_DEV_HOOKS === '1',
   });
   const stop = async sig => { console.log(`${sig}: menyimpan room dan berhenti…`); await srv.close(); process.exit(0); };
   process.on('SIGINT', () => stop('SIGINT'));

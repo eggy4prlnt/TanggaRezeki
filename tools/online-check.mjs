@@ -1,28 +1,27 @@
-// online-check.mjs — uji online Task 13 Step 2 dengan beberapa browser headless terisolasi (Edge/Chrome, CDP) dan
-// server PeerJS cloud sungguhan. Tiap "browser" punya --user-data-dir sendiri (localStorage/token terpisah).
+// online-check.mjs — uji online (Ruling R42) dengan beberapa browser headless terisolasi (Edge/Chrome, CDP) terhadap
+// server Node sungguhan (server/main.mjs) yang dijalankan skrip ini sendiri (port 5203, SQLite di folder sementara,
+// TR_DEV_HOOKS=1). Tiap "browser" punya --user-data-dir sendiri (localStorage/token terpisah).
 //
 // Skenario (berurutan; tiap langkah dicatat dengan waktu, screenshot ke tools/out/online/):
-//  1. A (Yuyun) Buat Room → B (Budi) & C (Cici) gabung lewat link ?room=KODE. D mencoba nama dipakai / password
-//     salah (pesan penolakan). Host ganti preset (klien melihatnya), properti nyala, tambah bot.
+//  1. A (Yuyun) Buat Room → B (Budi) gabung lewat link ?room=KODE, C (Cici) lewat kode di menu. D mencoba nama
+//     dipakai / password salah (pesan penolakan). Host ganti preset (klien melihatnya), properti nyala, tambah bot.
 //  2. Mulai; semua browser "diklik" seperti manusia (LEMPAR DADU, tombol modal). Beberapa giliran.
 //  3. C refresh → kembali ke kursinya lewat token.
-//  4. Begitu ada dialog beli/sogok terbuka di browser mana pun: host A refresh. Klien melihat overlay "Host menyambung
-//     ulang…", lalu game lanjut dengan dialog yang sama.
-//  5. Tab host A ditutup → cadangan pertama (B) menjadi host (≈20 s), C melihat "Pindah host ke Budi…", game lanjut.
-//     Tab A dibuka lagi → masuk sebagai pemain di kursinya (R13).
-//  6. Akhir game (alat uji memajukan bidak ke dekat finis lewat host di halaman — hanya harness), layar akhir,
-//     📸 Simpan Gambar (unduhan), 📤 Bagikan (cabang Web Share distub; cabang fallback unduh + salin link),
-//     PNG disimpan ke tools/out/online/share.png.
+//  4. Server dimatikan di tengah game → semua melihat "Menyambung ulang…"; server dinyalakan lagi (DB sama) → semua
+//     kembali ke kursinya, game lanjut.
+//  5. Tab pemilik room A ditutup → setelah ±30 s "👑 Budi sekarang jadi host"; A dibuka lagi → kursinya kembali.
+//  6. Akhir game (hook uji DEV near_end), layar akhir, 📸 Simpan Gambar, 📤 Bagikan, share.png.
 //  7. Main Lagi → semua kembali ke lobby yang sama dengan pengaturan sama.
-//  8. Host menutup tab di lobby → klien mendapat "Host tidak bisa dihubungi. Game berakhir." setelah ±60 s.
-// Pakai: node tools/online-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/online] [--skip-ended]
+//  8. Mode lawan bot (tanpa server) tetap jalan.
+// Pakai: node tools/online-check.mjs [--port=5203] [--out=tools/out/online]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/main.html';
+const PORT = +(opt.port || 5203);
+const BASE = `http://localhost:${PORT}/main.html`;
 const OUT = resolve(opt.out || 'tools/out/online');
 const W = 1600, H = 900, FPS = +(opt.fps || 1);
 mkdirSync(OUT, { recursive: true });
@@ -41,6 +40,28 @@ const log = (...a) => console.log(ts(), ...a);
 const results = [];
 const check = (name, ok, extra = '') => { results.push({ name, ok, extra }); log(ok ? 'OK  ' : 'FAIL', name, extra); };
 const browsers = [];
+
+// Server sungguhan (proses terpisah supaya bisa dimatikan dan dinyalakan lagi dengan DB yang sama).
+const DBDIR = mkdtempSync(join(tmpdir(), 'tr-online-db-'));
+let server = null;
+async function startServer() {
+  server = spawn(process.execPath, ['server/main.mjs'], { stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DB_PATH: join(DBDIR, 'rooms.db'), TR_DEV_HOOKS: '1' } });
+  server.stdout.on('data', d => process.stdout.write('    [server] ' + d));
+  server.stderr.on('data', d => process.stdout.write('    [server!] ' + d));
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(`http://127.0.0.1:${PORT}/healthz`)).ok) return; } catch {}
+    await sleep(100);
+  }
+  throw new Error('server did not start');
+}
+async function stopServer() {
+  if (!server) return;
+  const p = server; server = null;
+  const done = new Promise(r => p.once('exit', r));
+  p.kill();   // Windows: TerminateProcess (seperti crash; simpanan tertunda ≤ 500 ms bisa hilang)
+  await done;
+}
 
 // Klik otomatis "seperti manusia" di tiap halaman (dipasang sebelum skrip halaman, bertahan saat refresh).
 // window.__hold = true → dialog keputusan (beli/sogok) dibiarkan terbuka (tangkis tetap dijawab).
@@ -76,10 +97,7 @@ class Page {
       if (m.method === 'Runtime.exceptionThrown') this.problems.push('EXCEPTION: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
       if (m.method === 'Runtime.consoleAPICalled') {
         const t = m.params.args.map(a => a.value ?? a.description).join(' ');
-        // PeerJS mencatat 'Could not connect to peer …' sebagai error untuk tiap percobaan ke ID yang (belum) ada — itu
-        // bagian normal penyambungan ulang / pindah host; dihitung terpisah, bukan masalah halaman.
-        if (m.params.type === 'error' && /ERROR PeerJS:.*Could not connect to peer/.test(t)) this.peerMisses = (this.peerMisses || 0) + 1;
-        else if (m.params.type === 'error') this.problems.push('console.error: ' + t);
+        if (m.params.type === 'error') this.problems.push('console.error: ' + t);
         this.logs.push(`[${m.params.type}] ${t}`);
       }
     };
@@ -157,8 +175,8 @@ async function launch(name) {
 // Status ringkas halaman.
 const STATUS = `(() => { const g = window.__game, s = g?.session, $ = q => document.querySelector(q);
   const vis = q => !!$(q) && !$(q).classList.contains('hidden');
-  return { screen: g?.screen, role: s?.role ?? null, seat: s?.mySeat ?? null, code: s?.code ?? null,
-    client: s?.client?.status ?? null, hostGen: s?.host?.hostGen ?? s?.client?.hostGen ?? null,
+  return { screen: g?.screen, owner: !!s?.isOwner, seat: s?.mySeat ?? null, code: s?.code ?? null,
+    client: s?.client?.status ?? null,
     seq: g?.lastSeq ?? null, round: g?.state?.round ?? null, over: !!g?.state?.over,
     overlay: vis('#netOverlay') ? $('#netTitle').textContent : null,
     modal: vis('#modal') ? $('#mbox h3')?.textContent : null, menuMsg: vis('#menuMsg') ? $('#menuMsg').textContent : null,
@@ -169,6 +187,7 @@ const snapDL = () => new Map(readdirSync(DL).map(f => [f, statSync(join(DL, f)).
 const newDL = before => readdirSync(DL).find(f => f.endsWith('.png') && (!before.has(f) || statSync(join(DL, f)).mtimeMs > before.get(f)));
 
 async function main() {
+  await startServer();
   const [bA, bB, bC, bD] = await Promise.all(['A', 'B', 'C', 'D'].map(launch));
   let A = await bA.firstPage(), B = await bB.firstPage(), C = await bC.firstPage(), D = await bD.firstPage();
   const url = q => BASE + '?dev=1&fps=' + FPS + (q ? '&' + q : '');
@@ -186,7 +205,7 @@ async function main() {
     document.querySelectorAll('#colorRow button')[3].click(); document.querySelector('#btnCreate').click(); })()`);
   let t = Date.now();
   const code = await A.until(`window.__game.screen === 'lobby' && window.__game.session.code`, 60000);
-  check('host creates room (PeerJS id registered)', !!code, `code=${code} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  check('host creates room on the server', !!code, `code=${code} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   if (!code) throw new Error('no room');
   const urlNow = await A.ev('location.search');
   check('host URL carries ?room=CODE', urlNow.includes('room=' + code), urlNow);
@@ -202,8 +221,12 @@ async function main() {
   check('?room=CODE opens step 2b (Gabung) with the code filled in', preB === code, preB);
   const okB = await B.until(`window.__game.screen === 'lobby'`, 45000);
   check('B joins via link → lobby', !!okB, `${((Date.now() - t) / 1000).toFixed(1)} s`);
-  await joinAs(C, 'Cici');
-  check('C joins via link → lobby', !!(await C.until(`window.__game.screen === 'lobby'`, 45000)));
+  // C gabung lewat kode di menu (bukan link).
+  await C.go(url());
+  await C.ev(`document.querySelector('#btnChooseJoin').click()`);
+  await C.ev(`(() => { document.querySelector('#inName').value = 'Cici'; document.querySelector('#inCode').value = '${code.toLowerCase()}';
+    document.querySelector('#btnJoin').click(); })()`);
+  check('C joins via code typed in the menu → lobby', !!(await C.until(`window.__game.screen === 'lobby'`, 45000)));
 
   // Penolakan: nama dipakai
   await joinAs(D, 'Budi');
@@ -248,7 +271,7 @@ async function main() {
   for (const P of [A, B, C]) await P.ev('window.__drive = true');
   await sleep(25000);
   const s2 = await Promise.all([A, B, C].map(st));
-  check('turns are being played', s2.every(s => s.seq > 3), JSON.stringify(s2.map(s => [s.role, s.seat, s.seq, s.round])));
+  check('turns are being played', s2.every(s => s.seq > 3), JSON.stringify(s2.map(s => [s.owner, s.seat, s.seq, s.round])));
   await B.shot('06-game-client.png');
   // reject: game sudah mulai
   await joinAs(D, 'Dodi');
@@ -267,100 +290,47 @@ async function main() {
   await C.ev('window.__drive = true');   // pengeklik otomatis mati lagi setelah halaman dimuat ulang
   check('client refresh rejoins its seat automatically', backC === String(seatC), `seat ${seatC} → ${backC} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 
-  // ---------- 4. host refresh saat dialog beli ----------
-  for (const P of [A, B, C]) await P.ev('window.__hold = true');
-  let who = null, dlg = null;
+  // ---------- 4. server mati di tengah game → semua menyambung lagi ----------
+  await sleep(3000);
+  const pre4 = await Promise.all([A, B, C].map(st));
   t = Date.now();
-  while (Date.now() - t < 240000 && !who) {
-    for (const P of [A, B, C]) {
-      const s = await st(P);
-      // Dialog milik pemain yang benar-benar hadir (bukan autopilot/AFK yang langsung dijawab bot).
-      const live = await P.ev(`(() => { const g = window.__game, p = g.state?.players[g.session.mySeat]; return !!p && !p.autopilot && !p.idleTurns; })()`);
-      if (s.modal && live && !/diserang/i.test(s.modal)) { who = P; dlg = s.modal; break; }
-    }
-    if (!who) await sleep(400);
-  }
-  check('a buy/sogok dialog appeared', !!who, `${who?.name}: "${dlg}" after ${((Date.now() - t) / 1000).toFixed(0)} s`);
-  if (who) {
-    const watcher = who === B ? C : B;
-    t = Date.now();
-    await A.send('Page.reload');
-    const ov = await watcher.until(`(() => { const o = document.querySelector('#netOverlay'); return !o.classList.contains('hidden') && document.querySelector('#netTitle').textContent; })()`, 20000, 150);
-    check('client sees "Host menyambung ulang…" overlay', ov === 'Host menyambung ulang…', `${ov} after ${((Date.now() - t) / 1000).toFixed(1)} s`);
-    await watcher.shot('07-overlay-host-reconnecting.png');
-    await A.until('!!window.__ready', 30000);
-    await A.ev('window.__hold = true; window.__drive = true');
-    const resumed = await A.until(`window.__game.screen === 'game' && window.__game.session?.role`, 60000);
-    check('host page reload resumes straight into the game', resumed === 'host', `role=${resumed} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
-    const gone = await watcher.until(`document.querySelector('#netOverlay').classList.contains('hidden')`, 40000);
-    check('client overlay disappears, game continues', !!gone, `${((Date.now() - t) / 1000).toFixed(1)} s`);
-    const same = await who.until(`(() => { const o = document.querySelector('#modal'); return !o.classList.contains('hidden') && document.querySelector('#mbox h3').textContent; })()`, 30000);
-    check('the same dialog is open after the host resumed', same === dlg, `${who.name}: "${same}"`);
-    await who.shot('08-dialog-after-host-refresh.png');
-    for (const P of [A, B, C]) await P.ev('window.__hold = false');
-  }
-  // Semua klien tersambung lagi (urutan cadangan dihitung dari koneksi saat ini), lalu beberapa commit lagi.
+  await stopServer();
+  const ovs = await Promise.all([A, B, C].map(P => P.until(`(() => { const o = document.querySelector('#netOverlay'); return !o.classList.contains('hidden') && document.querySelector('#netTitle').textContent; })()`, 20000, 150)));
+  check('all players see "Menyambung ulang…" when the server dies', ovs.every(o => o === 'Menyambung ulang…'), `${JSON.stringify(ovs)} after ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  await B.shot('07-overlay-reconnecting.png');
+  await sleep(2000);
+  await startServer();
   t = Date.now();
-  const allBack = await Promise.all([A, B, C].map(P => P.until(`(() => { const s = window.__game.session; return s.role === 'host' || (s.client?.status === 'connected' && document.querySelector('#netOverlay').classList.contains('hidden')); })()`, 60000)));
-  check('every client reconnected after the host refresh', allBack.every(Boolean), `${((Date.now() - t) / 1000).toFixed(1)} s after the dialog check`);
-  await sleep(6000);
+  const back4 = await Promise.all([A, B, C].map(P => P.until(`window.__game.session.client.status === 'connected' && document.querySelector('#netOverlay').classList.contains('hidden') && String(window.__game.session.mySeat)`, 30000)));
+  check('server restart: every tab reconnects to its own seat', back4.join() === pre4.map(s => String(s.seat)).join(), `${back4.join()} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  const seq4 = (await st(B)).seq;
+  const cont4 = await B.until(`window.__game.lastSeq > ${seq4}`, 30000);
+  const r4 = await st(B);
+  check('game continues after the restart from the same round', !!cont4 && r4.round >= pre4[1].round, `round ${pre4[1].round} → ${r4.round}`);
+  await sleep(1000);
+  await B.shot('08-after-server-restart.png');
 
-  // ---------- 5. tab host ditutup → pindah host ----------
-  // Host saat ini (biasanya A; bila host refresh di atas terlalu lambat, cadangan mungkin sudah mengambil alih).
-  const pages = { A, B, C }, bros = { A: bA, B: bB, C: bC };
-  const roles = {};
-  for (const k of Object.keys(pages)) roles[k] = await st(pages[k]);
-  log('  before close:', JSON.stringify(roles));
-  const HK = Object.keys(roles).find(k => roles[k].role === 'host');
-  const rest = Object.keys(pages).filter(k => k !== HK);
-  const succ = await pages[rest[0]].ev(`JSON.stringify(window.__game.session.client?.succession ?? [])`);
-  const firstBackup = JSON.parse(succ)[0];
-  const expectK = rest.find(k => roles[k].seat === firstBackup);
-  const watchK = rest.find(k => k !== expectK);
-  const nameOfSeat = await pages[rest[0]].ev(`window.__game.state.players[${firstBackup}]?.name`);
-  log(`  closing host ${HK}; first backup seat ${firstBackup} = ${expectK} (${nameOfSeat}); watching ${watchK}`);
-  const seatOld = roles[HK].seat;
+  // ---------- 5. tab pemilik room ditutup → "host" pindah ----------
+  const seatA = (await st(A)).seat;
+  check('A is the room owner', (await st(A)).owner);
   t = Date.now();
-  await pages[HK].close();
-  let migShot = false, tookOver = null, migText = null;
-  while (Date.now() - t < 75000) {
-    const s = {};
-    for (const k of rest) s[k] = await st(pages[k]);
-    if (!migShot && s[watchK].overlay && /Pindah host/.test(s[watchK].overlay)) {
-      migShot = true; migText = s[watchK].overlay;
-      await pages[watchK].shot('09-overlay-migrating.png');
-      log(`  ${watchK} overlay at ${((Date.now() - t) / 1000).toFixed(1)} s:`, migText);
-    }
-    tookOver = rest.find(k => s[k].role === 'host') ?? null;
-    if (tookOver) break;
-    await sleep(250);
-  }
-  const tMig = (Date.now() - t) / 1000;
-  check('first backup becomes host after the host tab closes', tookOver === expectK, `${tookOver} after ${tMig.toFixed(1)} s`);
-  check(`${watchK} saw "Pindah host ke ${nameOfSeat}…"`, migText === `Pindah host ke ${nameOfSeat}…`, migText ?? '');
-  const NEW = pages[tookOver ?? expectK], OTHER = pages[watchK];
-  const seq0 = (await st(OTHER)).seq;
-  const cont = await OTHER.until(`window.__game.lastSeq > ${seq0 ?? 0} && document.querySelector('#netOverlay').classList.contains('hidden')`, 45000);
-  check('game continues on the other client with the new host', !!cont, `${((Date.now() - t) / 1000).toFixed(1)} s`);
-  await sleep(1500);
-  await OTHER.shot('10-after-migration.png');
-  const toastLog = await OTHER.ev(`[...document.querySelectorAll('#logList li')].map(l => l.textContent).filter(x => /jadi host/.test(x)).join(' | ')`);
-  check('"<nama> sekarang jadi host" announced', toastLog.includes(`${nameOfSeat} sekarang jadi host`), toastLog);
-  // Host lama kembali (tab baru di browser/profil yang sama, URL ?room=KODE seperti tab lamanya)
+  await A.close();
+  const passed = await B.until(`window.__game.session.isOwner`, 60000, 500);
+  check('owner gone ±30 s → Budi becomes host', !!passed, `${((Date.now() - t) / 1000).toFixed(1)} s`);
+  const toastLog = await C.until(`[...document.querySelectorAll('#logList li')].map(l => l.textContent).filter(x => /jadi host/.test(x)).join(' | ')`, 10000);
+  check('"Budi sekarang jadi host" announced to others', (toastLog || '').includes('Budi sekarang jadi host'), toastLog);
+  await C.shot('09-owner-passed.png');
   t = Date.now();
-  let OLD = await bros[HK].newPage();
-  await OLD.go(BASE + `?room=${code}&dev=1&fps=${FPS}`);
-  await OLD.ev('window.__drive = true');
-  const back = await OLD.until(`window.__game.screen === 'game' && window.__game.session?.role === 'client' && String(window.__game.session.mySeat)`, 60000);
-  check('old host reopens → joins as a player in its seat', back === String(seatOld), `seat ${back} (was ${seatOld}) in ${((Date.now() - t) / 1000).toFixed(1)} s`);
-  await sleep(1500);
-  await OLD.shot('11-old-host-as-player.png');
-  if (HK === 'A') A = OLD; else if (HK === 'B') B = OLD; else C = OLD;
+  A = await bA.newPage();
+  await A.go(BASE + `?room=${code}&dev=1&fps=${FPS}`);
+  await A.ev('window.__drive = true');
+  const backA = await A.until(`window.__game.screen === 'game' && String(window.__game.session.mySeat)`, 60000);
+  check('A reopens the invite link → back in its seat as a player', backA === String(seatA), `seat ${backA} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  const NEW = B, OTHER = C, OLD = A;
 
   // ---------- 6. akhir game ----------
   // Harness saja: majukan semua bidak ke dekat finis lewat host di halaman (supaya game selesai dalam waktu uji).
-  await NEW.ev(`(() => { const h = window.__game.session.host, s = h.state;
-    s.players.forEach(p => { p.pos = s.size - 3; p.married = true; }); h._commit([]); })()`);
+  await NEW.ev(`window.__game.session.client.conn.send({ type: 'DEV', op: 'near_end' })`);
   t = Date.now();
   const ended = await Promise.all([NEW, OTHER, OLD].map(P => P.until(`!!document.querySelector('#end')`, 240000)));
   check('end screen on all players', ended.every(Boolean), `${((Date.now() - t) / 1000).toFixed(0)} s`);
@@ -434,24 +404,27 @@ async function main() {
   await sleep(500);
   await NEW.shot('16-lobby-again-host.png');
 
-  // ---------- 8. host pergi di lobby → ended ----------
-  if (!('skip-ended' in opt)) {
-    t = Date.now();
-    await NEW.close();
-    const endedMsg = await OLD.until(`(() => { const o = document.querySelector('#netOverlay'); return !o.classList.contains('hidden') && /tidak bisa dihubungi/.test(document.querySelector('#netTitle').textContent) && document.querySelector('#netTitle').textContent; })()`, 90000, 500);
-    check('"Host tidak bisa dihubungi. Game berakhir." + menu button', endedMsg === 'Host tidak bisa dihubungi. Game berakhir.', `${((Date.now() - t) / 1000).toFixed(1)} s`);
-    await OLD.shot('17-overlay-ended.png');
-    await OLD.ev(`document.querySelector('#netBtn').click()`);
-    const menu = await OLD.until(`window.__game.screen === 'menu' && !document.querySelector('#menu').classList.contains('hidden')`, 5000);
-    check('ended → button back to menu', !!menu);
-  }
+  // ---------- 8. mode lawan bot tetap lokal ----------
+  for (const P of [NEW, OTHER, OLD]) for (const pr of P.problems) check(`no page errors (${P.name})`, false, pr);
+  for (const P of [NEW, OTHER, OLD]) { P.problems = []; await P.close(); }
+  const Bot = await bA.newPage();
+  await Bot.go(BASE + '?dev=1&fps=' + FPS);
+  await Bot.ev(`document.querySelector('#btnBotMode').click()`);
+  await sleep(500);
+  await Bot.ev(`document.querySelector('#btnStart').click()`);
+  const botOn = await Bot.until(`window.__game.screen === 'game'`, 20000);
+  await Bot.ev('window.__drive = true');
+  const bseq = await Bot.until(`window.__game.lastSeq > 6 && window.__game.lastSeq`, 90000);
+  check('bot mode starts and plays (no server involved)', !!botOn && !!bseq, `seq ${bseq}`);
+  await Bot.shot('17-bot-mode.png');
+  for (const pr of Bot.problems) check('no page errors (bot mode)', false, pr);
 
-  for (const P of [A, B, C]) if (P.peerMisses) log(`  ${P.name}: ${P.peerMisses} PeerJS "Could not connect to peer" log lines (expected while probing)`);
   for (const P of [A, B, C, D]) for (const pr of P.problems) check(`no page errors (${P.name})`, false, pr);
 }
 
 try { await main(); } catch (e) { check('scenario crashed', false, e.stack); }
 for (const b of browsers) { try { b.proc.kill(); } catch {} }
+await stopServer();
 await sleep(500);
 const bad = results.filter(r => !r.ok);
 console.log(`\n${results.length - bad.length}/${results.length} OK`);

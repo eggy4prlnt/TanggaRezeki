@@ -1,11 +1,11 @@
-// ten-check.mjs — uji 10 peserta (Task 14 Step 3): 1 host + 4 klien (5 browser headless terisolasi, PeerJS cloud
-// sungguhan) + 5 bot, preset Kilat, sampai layar akhir. Sekaligus mengukur durasi nyata satu game.
+// ten-check.mjs — uji 10 peserta (Task 14 Step 3): 1 host + 4 klien (5 browser headless terisolasi, server
+// Node sungguhan — jalankan dulu `npm start` dengan PORT=5203) + 5 bot, preset Kilat, sampai layar akhir. Sekaligus mengukur durasi nyata satu game.
 //
 // "Manusia" disimulasikan pengeklik otomatis: LEMPAR DADU diklik setelah jeda pikir acak 2–5 detik sejak tombolnya
 // aktif; dialog (tangkis) dijawab tombol pertama setelah 1,5 detik. Pengeklik tidak memakai kartu Jurus (bot memakai).
 // Prefs pemain: kecepatan animasi Normal (bawaan), musik/sfx mati, grafis Rendah. Durasi dihitung dari klik MULAI
 // sampai #end tampil di layar host; giliran dihitung dari event 'turn' di host.
-// Pakai: node tools/ten-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/ten] [--think=2000-5000]
+// Pakai: node tools/ten-check.mjs [--url=http://localhost:5203/main.html] [--out=tools/out/ten] [--think=2000-5000]
 //        [--speed=normal|fast] [--timeout=min]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const opt = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
-const BASE = opt.url || 'http://localhost:5180/main.html', OUT = resolve(opt.out || 'tools/out/ten');
+const BASE = opt.url || 'http://localhost:5203/main.html', OUT = resolve(opt.out || 'tools/out/ten');
 const [TH0, TH1] = (opt.think || '2000-5000').split('-').map(Number);
 const SPEED = opt.speed || 'normal', TIMEOUT_MIN = +(opt.timeout || 75);
 const W = 1600, H = 900;
@@ -55,7 +55,7 @@ const DRIVER = `
 `;
 
 class Page {
-  constructor(name, wsUrl) { this.name = name; this.wsUrl = wsUrl; this.problems = []; this.peerMisses = 0; }
+  constructor(name, wsUrl) { this.name = name; this.wsUrl = wsUrl; this.problems = []; }
   async open() {
     const ws = this.ws = new WebSocket(this.wsUrl);
     await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -66,10 +66,9 @@ class Page {
       if (m.method === 'Runtime.exceptionThrown') this.problems.push('EXCEPTION: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
       if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
         const t = m.params.args.map(a => a.value ?? a.description).join(' ');
-        if (/ERROR PeerJS:.*Could not connect to peer/.test(t)) this.peerMisses++;
-        else this.problems.push('console.error: ' + t);
+        this.problems.push('console.error: ' + t);
       }
-      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/peerjs|0\.peerjs\.com/i.test(m.params.entry.url || ''))
+      if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error')
         this.problems.push('log error: ' + m.params.entry.text + ' ' + (m.params.entry.url || ''));
     };
     ws.onclose = () => { for (const w of this.waiting.values()) w.rej(new Error('closed')); this.waiting.clear(); };
@@ -172,7 +171,7 @@ async function main() {
   log(`DURASI: ${mm} mnt ${ss} dtk (${(ms / 1000).toFixed(0)} s) · ${fin.turns} giliran · ${fin.round} ronde · ${(ms / 1000 / Math.max(1, fin.turns)).toFixed(1)} s/giliran · klik dadu manusia ${clicks.join('/')}`);
   writeFileSync(join(OUT, 'result.json'), JSON.stringify({ ms, ...fin, clicks, think: [TH0, TH1], speed: SPEED, code }, null, 2));
   for (const P of pages) {
-    check(`tanpa error halaman (${P.name})`, P.problems.length === 0, P.problems.slice(0, 3).join(' | ') + (P.peerMisses ? ` peerMisses=${P.peerMisses}` : ''));
+    check(`tanpa error halaman (${P.name})`, P.problems.length === 0, P.problems.slice(0, 3).join(' | ') );
   }
 }
 
