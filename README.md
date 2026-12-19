@@ -66,6 +66,9 @@ sebagian besar jaringan rumah dan HP. Di jaringan yang ketat (NAT simetris: seba
 beberapa operator seluler) koneksi langsung bisa gagal; gejalanya: gabung room berhenti di "tidak terhubung"
 padahal kodenya benar, atau satu pemain terus "📴 putus". Obatnya server **TURN** (perantara lalu lintas).
 
+Kalau jaringan host putus sekitar 35 detik (tab host masih terbuka), pemain cadangan mengambil alih dari salinan
+terakhirnya, jadi langkah ~35 detik terakhir bisa terulang/batal; game tetap lanjut (Ruling R13).
+
 Menambah TURN:
 
 1. Siapkan server TURN: layanan dengan kredensial sementara (mis. Cloudflare Realtime TURN, Metered, Twilio)
