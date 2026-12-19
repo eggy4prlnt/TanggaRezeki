@@ -452,3 +452,37 @@ test('host dispose stops timers; close ends the room', () => {
   env.clock.advance(120_000);
   assert.equal(env.events.length, n);
 });
+
+test('turn timer is not reset by reconnects, disconnects, kicks or stray intents (final review #5)', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani', 'Budi', 'Cici'] });
+  const [ani, budi, cici] = env.clients;
+  env.host.start();
+  untilPendingOf(env, 1);
+  const n = env.events.length;
+  assert.equal(ani.last(MSG.STATE).timerMs, 10_000, 'new turn → full time');
+  env.clock.advance(6_000);
+  budi.conn.close();                                    // putus
+  const again = client(env.net);
+  again.hello({ name: 'Budi', token: budi.token });     // sambung ulang
+  env.host.kick(3);                                     // kick
+  again.intent({ type: 'ROLL', p: 2 });                 // aksi nyasar (bukan gilirannya)
+  cici.intent({ type: 'ROLL', p: 3 });
+  const last = again.last(MSG.STATE);
+  assert.ok(last.timerMs <= 4_000 && last.timerMs > 0, `remaining time sent, got ${last.timerMs}`);
+  assert.equal(env.events.length, n, 'nothing happened yet');
+  env.clock.advance(3_999);
+  assert.equal(env.host.state.players[1].idleTurns, 0, 'still inside the original deadline');
+  env.clock.advance(1);
+  assert.equal(env.host.state.players[1].idleTurns, 1, 'expired at the original deadline, not 10 s after the last event');
+});
+
+test('a new turn of the same human after a flagged intent still gets the full timer', () => {
+  const env = setup({ settings: { turnSec: 10 }, names: ['Ani'] });
+  const [ani] = env.clients;
+  env.host.start();
+  untilPendingOf(env, 1);
+  env.clock.advance(2_000);
+  ani.intent({ type: 'ROLL', p: 1 });
+  untilPendingOf(env, 1);
+  assert.equal(ani.last(MSG.STATE).timerMs, 10_000);
+});

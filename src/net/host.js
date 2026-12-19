@@ -54,6 +54,9 @@ export class HostSession {
     this.pingTimer = null;
     this.commitNo = 0;            // naik tiap _commit; timer/commit lama yang basi diabaikan
     this.autoTurn = null;         // kursi yang sisa gilirannya dimainkan bot karena timer habis
+    // Batas waktu manusia (final review #5): hanya dipasang ulang saat giliran / keputusan berganti (tKey), bukan
+    // tiap commit (sambung ulang, putus, kick, aksi nyasar). tDeadline = waktu jam saat timer habis (null = belum mulai).
+    this.tKey = null; this.tDeadline = null; this.turnNo = 0;
     this.finished = false;
     this.disposed = false;
 
@@ -79,7 +82,9 @@ export class HostSession {
       this.runMark = clock.now();
       this._armLimit();
       this._persist();
-      this._arm(this._plan());
+      const plan = this._plan();
+      this._keepDeadline(plan, []);
+      this._arm(plan);
     } else this._persist();
   }
 
@@ -421,6 +426,7 @@ export class HostSession {
       if (pend.kind === 'turn' && seat.away && !pl.bot) pl.autopilot = true;
     }
     const plan = s.over ? null : this._plan();
+    this._keepDeadline(plan, events);
     this.seq++;
     const snap = s.over ? null : this._persist();
     this._broadcastState(events, plan, no);
@@ -430,6 +436,16 @@ export class HostSession {
     if (snap) for (const i of snap.succession) this.seats[i].conn?.conn.send({ type: MSG.BACKUP, snapshot: snap });
     if (s.over) return this._finish();
     this._arm(plan);
+  }
+
+  // Giliran/keputusan sama seperti commit sebelumnya → pakai sisa waktu, bukan waktu penuh.
+  _keepDeadline(plan, events) {
+    if (events.some(e => e.type === 'turn')) this.turnNo++;
+    if (!plan || plan.bot) { this.tKey = null; this.tDeadline = null; return; }
+    const pend = this._state.pending;
+    const key = `${this.turnNo}|${pend.kind}:${pend.p}:${pend.tile ?? ''}:${pend.attacker ?? ''}:${pend.card ?? ''}`;
+    if (key !== this.tKey) { this.tKey = key; this.tDeadline = null; return; }
+    if (this.tDeadline != null) plan.ms = Math.max(0, this.tDeadline - this.clock.now());
   }
 
   _plan() {
@@ -447,11 +463,17 @@ export class HostSession {
     const start = () => {
       if (this.disposed || no !== this.commitNo) return;
       this._clear('timer');
+      let ms = plan.ms;
+      if (!plan.bot) {
+        const now = this.clock.now();
+        if (this.tDeadline == null) this.tDeadline = now + plan.ms;   // waktu mulai dihitung setelah animasi host
+        ms = Math.max(0, this.tDeadline - now);
+      }
       this.timer = this.clock.setTimeout(() => {
         this.timer = null;
         if (this.disposed || no !== this.commitNo || !this._state || this._state.over) return;
         if (plan.bot) this._botAct(); else this._expire();
-      }, plan.ms);
+      }, ms);
     };
     if (this.gate) this.gate(start); else start();
   }
