@@ -1,4 +1,4 @@
-// sha256.js — SHA-256 sinkron (hex) untuk sidik token sesi di BACKUP (Ruling R22). Kecil dan tanpa dependensi;
+// sha256.js — SHA-256 sinkron (hex) untuk sidik token sesi dan password room di simpanan server (Ruling R22/R36). Kecil dan tanpa dependensi;
 // crypto.subtle tidak dipakai karena async, sedangkan commit host sinkron.
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

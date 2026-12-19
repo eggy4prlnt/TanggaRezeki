@@ -1,5 +1,5 @@
 // view.js — penyaringan state dan event per penerima. Info tersembunyi (tangan lawan, isi tumpukan,
-// password room) tidak pernah keluar dari host lewat STATE; hanya BACKUP ke cadangan yang memuat state utuh.
+// password room) tidak pernah keluar dari host lewat STATE; state utuh hanya ada di server (dan simpanan SQLite-nya).
 
 // Salinan state untuk kursi `seat` (null = penonton): tangan pemain lain jadi { count }, deck/discard jadi jumlah.
 export function viewFor(state, seat) {

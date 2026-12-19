@@ -37,7 +37,7 @@ export function makeStorage(ls = globalThis.localStorage, prefix = '') {
   };
 }
 
-// Storage di memori (mode lawan bot: tidak menyentuh simpanan host online tr.host.v1).
+// Storage di memori (mode lawan bot: token kursi room bot tidak disimpan ke localStorage).
 export function memoryStorage() {
   const m = new Map();
   return {
