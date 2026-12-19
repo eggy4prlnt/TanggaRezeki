@@ -648,7 +648,12 @@ function freeSpot(around){
   }
   return around.clone().addScaledVector(toCam, 1.3);
 }
+// diceGen: tiap lemparan menaikkan generasi; timer sembunyi lemparan lama (dan langkah mengecilnya) jadi no-op
+// begitu ada lemparan baru, supaya dadu baru tidak ikut mengecil/hilang di tengah lemparan.
+let diceGen = 0;
 export async function rollDice3D(n, nearIdx){
+  clearTimeout(rollDice3D.t);
+  const gen = ++diceGen;
   const base = nearIdx != null && pawns[nearIdx] ? pawns[nearIdx].group.position.clone() : new THREE.Vector3();
   const land = freeSpot(base); land.y = TOP + DICE / 2;
   const toCam = camera.position.clone().sub(land).setY(0).normalize();
@@ -672,10 +677,14 @@ export async function rollDice3D(n, nearIdx){
     dice.quaternion.copy(spin).multiply(qFinal);
     const sq = t > 0.55 && t < 0.62 ? 0.85 : 1; dice.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
   });
+  if (gen !== diceGen) return;          // lemparan yang lebih baru sudah mengambil alih dadu
   dice.scale.setScalar(1);
   camShake(0.08);
-  clearTimeout(rollDice3D.t);
-  rollDice3D.t = setTimeout(async () => { await anim(280, t => dice.scale.setScalar(1 - t)); dice.visible = false; }, 1700);
+  rollDice3D.t = setTimeout(async () => {
+    if (gen !== diceGen) return;
+    await anim(280, t => { if (gen === diceGen) dice.scale.setScalar(1 - t); });
+    if (gen === diceGen) dice.visible = false;
+  }, 1700 * SPEED);
 }
 export function diceScreenPos(){
   const v = dice.position.clone(); v.y += 0.55; v.project(camera);
