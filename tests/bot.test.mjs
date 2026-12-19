@@ -4,7 +4,8 @@ import { playGame } from '../sim/play.mjs';
 import { RuleError } from '../src/core/state.js';
 import { buildDeck } from '../src/core/cards.js';
 import { PRESETS } from '../src/core/settings.js';
-import { chooseAction } from '../src/core/bot.js';
+import { chooseAction, reserve } from '../src/core/bot.js';
+import { BAL } from '../src/core/balance.js';
 import { game } from './helpers.mjs';
 
 const GAMES = 200;
@@ -43,7 +44,7 @@ test('bot: tangkis 75% bila punya kartu tangkis', () => {
   assert.deepEqual(chooseAction(s, 1, R(75)), { type: 'DEFEND', p: 1, card: null });
 });
 test('bot: ambang beli kartu / properti / rumah / sogok', () => {
-  const s = game({ settings: { rezeki: 'sedang', retire: 'lengkap', property: true }, players: [{ coins: 30 }, {}] });
+  const s = game({ settings: { rezeki: 'sedang', retire: 'ringan', property: true }, players: [{ coins: 30 }, {}] });
   const ask = (pending, coins, extra = {}) => {
     const t = structuredClone(s); t.players[0].coins = coins; Object.assign(t.players[0], extra);
     t.pending = { p: 0, then: { step: 'senggol', p: 0, depth: 0 }, ...pending };
@@ -53,12 +54,46 @@ test('bot: ambang beli kartu / properti / rumah / sogok', () => {
   assert.equal(ask({ kind: 'buy_card', price: 10 }, 29), false);
   assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 60), true);
   assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 59), false);
-  assert.equal(ask({ kind: 'buy_house', tile: 50, price: 80 }, 100), true);
-  assert.equal(ask({ kind: 'buy_house', tile: 50, price: 80 }, 99), false);
   // sogok: ular fixture 43→23 (turun 20) dan 64→46 (turun 18), 26→6 (20)
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 50), true);
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 49), false);
 });
+test('bot: Syarat Lengkap — tabungan dijaga (rumah + tabungan minimum), rumah dibeli di KPR begitu terjangkau', () => {
+  const s = game({ settings: { rezeki: 'sedang', retire: 'lengkap', property: false }, players: [{}, {}] });
+  const ask = (pending, coins, extra = {}) => {
+    const t = structuredClone(s); t.players[0].coins = coins; Object.assign(t.players[0], extra);
+    t.pending = { p: 0, then: { step: 'senggol', p: 0, depth: 0 }, ...pending };
+    return chooseAction(t, 0, R(0)).yes;
+  };
+  const need = BAL.housePrice + BAL.savingsMin;
+  assert.equal(reserve(s, 0), need);
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, need + 30), true);
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, need + 29), false);
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, 30), false, 'tidak beli kartu dari tabungan rumah');
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, BAL.savingsMin + 30, { house: true }), true, 'sudah punya rumah → cadangan = tabungan');
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, BAL.savingsMin + 29, { house: true }), false);
+  assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 50), false);
+  assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, need + 50), true);
+  assert.equal(ask({ kind: 'buy_house', tile: 50, price: BAL.housePrice }, BAL.housePrice), true, 'KPR begitu terjangkau');
+  assert.equal(ask({ kind: 'buy_house', tile: 50, price: BAL.housePrice }, 500, { house: true }), false);
+  const r = game({ settings: { rezeki: 'sedang', retire: 'ringan' } });
+  assert.equal(reserve(r, 0), 0, 'di luar Lengkap tidak ada cadangan');
+});
+
+// Finding 2 (final review): Lengkap tanpa Properti dulu berjalan ~1950 ronde. Semua papan × Rezeki × Generasi harus
+// selesai jauh di bawah batas aksi.
+test('bot: Syarat Lengkap tanpa Properti selalu selesai (papan 100/150/200 × Rezeki × Generasi)', () => {
+  for (const size of [100, 150, 200]) for (const rezeki of ['sedikit', 'sedang', 'banyak']) for (const generations of [1, 2, 3]) {
+    for (let g = 0; g < 6; g++) {
+      const seed = 5000 + size * 10 + g;
+      const res = playGame({ preset: 'normal', players: 4, rand: makeRand(seed), maxActions: 15000,
+        settings: { size, rezeki, generations, retire: 'lengkap', property: false } });
+      assert.equal(res.state.over, true);
+      assert.ok(res.rounds <= 250 * generations, `terlalu lama: ${res.rounds} ronde (papan ${size}, ${rezeki}, gen ${generations}, seed ${seed})`);
+    }
+  }
+});
+
 test('bot: rumah tidak dibeli bila syarat rumah tidak dibutuhkan', () => {
   const s = game({ settings: { rezeki: 'sedang', retire: 'ringan' }, players: [{ coins: 500 }, {}] });
   s.pending = { kind: 'buy_house', p: 0, tile: 50, price: 80, then: { step: 'senggol', p: 0, depth: 0 } };

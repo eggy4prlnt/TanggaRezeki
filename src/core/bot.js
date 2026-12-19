@@ -3,13 +3,14 @@
 import { JURUS } from './cards.js';
 import { boardOf } from './state.js';
 import { validTargets } from './rules/jurus.js';
+import { BAL } from './balance.js';
 
 // Ambang keputusan (koin sisa minimum setelah membayar, dll.).
 export const BOT = {
   defendPct: 75,     // tangkis bila punya kartu tangkis
   cardSpare: 20,     // beli kartu bila koin ≥ harga + 20
   propSpare: 30,     // beli properti bila koin ≥ harga + 30
-  houseSpare: 20,    // KPR bila koin ≥ harga + 20 dan rumah dibutuhkan
+  houseSpare: 0,     // KPR begitu koin cukup bila rumah dibutuhkan (Syarat Lengkap)
   sogokSpare: 20,    // sogok bila koin ≥ biaya + 20 ...
   sogokMinDrop: 15,  // ... dan ular menurunkan ≥ 15 petak
   putarPct: 70,      // Putar Balik bila ada ular di depan / tangga di belakang
@@ -34,19 +35,26 @@ export function chooseAction(state, p, rand) {
       const card = defs.length && rand(100) < BOT.defendPct ? pick(defs, rand) : null;
       return { type: 'DEFEND', p, card };
     }
-    case 'buy_card': return decide(p, me.coins >= pend.price + BOT.cardSpare);
-    case 'buy_prop': return decide(p, me.coins >= pend.price + BOT.propSpare);
+    case 'buy_card': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.cardSpare);
+    case 'buy_prop': return decide(p, me.coins - reserve(state, p) >= pend.price + BOT.propSpare);
     case 'buy_house': return decide(p, !me.house && state.settings.retire === 'lengkap' && me.coins >= pend.price + BOT.houseSpare);
     case 'sogok': {
       const sn = boardOf(state).snakes.find(s => s.from === pend.tile);
       const drop = sn ? sn.from - sn.to : 0;
-      return decide(p, drop >= BOT.sogokMinDrop && me.coins >= pend.cost + BOT.sogokSpare);
+      return decide(p, drop >= BOT.sogokMinDrop && me.coins - reserve(state, p) >= pend.cost + BOT.sogokSpare);
     }
     default: throw new Error(`Pending tidak dikenal: ${pend.kind}`);
   }
 }
 
 const decide = (p, yes) => ({ type: 'DECIDE', p, yes });
+
+// Tabungan yang dijaga bot (Syarat pensiun Lengkap): harga rumah bila belum punya + tabungan minimum.
+// Kartu, properti, dan sogok hanya dibeli dari koin di atas cadangan ini; rumah dibeli di KPR begitu terjangkau.
+export function reserve(state, p) {
+  if (state.settings.retire !== 'lengkap') return 0;
+  return (state.players[p].house ? 0 : BAL.housePrice) + BAL.savingsMin;
+}
 
 // Sama dengan botPlan di preview: Putar Balik bila ular di depan / tangga di belakang (70%);
 // selain itu 55% menyerang dengan kartu serang acak, kebanyakan ke pemain terdepan.
