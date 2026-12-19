@@ -1,6 +1,7 @@
 // ui-sharecard.test.mjs — tata letak gambar papan peringkat (src/ui/sharecard.js shareLayout, murni).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASIC } from './helpers.mjs';
 import { shareLayout, shareFileName, fitText, approxMeasure, presetOf, presetLabel, MAX_AWARDS, CARD_W, CARD_H,
   shareImage } from '../src/ui/sharecard.js';
 import { PRESETS } from '../src/core/settings.js';
@@ -27,7 +28,7 @@ test('ranking order is kept, medals only for the top 3, first row highlighted', 
 test('at most 4 awards, laid out 2×2 inside the card', () => {
   const players = mkPlayers(4);
   const awards = Array.from({ length: 6 }, (_, i) => ({ p: i % 4, title: `Gelar ${i}`, why: `alasan ${i}` }));
-  const L = shareLayout({ ranking: players.map((_, p) => ({ p, total: 10 - p })), awards, players, settings: PRESETS.kilat, date });
+  const L = shareLayout({ ranking: players.map((_, p) => ({ p, total: 10 - p })), awards, players, settings: BASIC, date });
   assert.equal(L.awards.length, MAX_AWARDS);
   assert.deepEqual(L.awards.map(a => a.title), ['Gelar 0', 'Gelar 1', 'Gelar 2', 'Gelar 3']);
   assert.equal(L.awards[0].y, L.awards[1].y);
@@ -81,7 +82,9 @@ test('10 players and 4 awards all fit on the 1080×1350 card without overlap', (
 test('file name, preset detection', () => {
   assert.equal(shareFileName(date), 'tangga-rezeki-20261219-0905.png');
   assert.equal(shareFileName(new Date(2027, 0, 2, 23, 59)), 'tangga-rezeki-20270102-2359.png');
-  assert.equal(presetOf({ ...PRESETS.kilat, seats: 4, password: 'x' }), 'kilat');
+  assert.equal(presetOf({ ...PRESETS.normal, seats: 4, password: 'x' }), 'normal');
+  assert.equal(presetOf(BASIC), null, 'R51: tidak ada preset Kilat lagi');
+  assert.equal(presetLabel(BASIC), '⚙️ Pengaturan sendiri');
   assert.equal(presetOf({ ...PRESETS.normal, turnSec: 60 }), null);
   assert.equal(presetLabel(PRESETS.seumur), '🏠 Seumur Hidup');
   assert.equal(presetLabel({ ...PRESETS.seumur, size: 100 }), '⚙️ Pengaturan sendiri');

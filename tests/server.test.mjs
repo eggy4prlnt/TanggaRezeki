@@ -1,10 +1,11 @@
 // server.test.mjs — integrasi server (Ruling R42): server sungguhan di port acak + SQLite di folder sementara, klien
 // ClientSession sungguhan lewat WebSocket global Node (transport-ws.js) dan jam sungguhan.
-// Alur: buat room → gabung (satu dengan password) → pemilik menambah bot → mulai → main Kilat sampai selesai lewat
+// Alur: buat room → gabung (satu dengan password) → pemilik menambah bot → mulai → main pengaturan dasar (papan 100) sampai selesai lewat
 // intent, dengan socket putus + kembali lewat token dan server restart di tengah game. Juga: kepemilikan pindah,
 // statis/healthz, penolakan, batas laju, kedaluwarsa room.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASIC } from './helpers.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -75,7 +76,7 @@ test('full online game: create, join with password, bots, socket drop + resume, 
   const code = owner.c.code;
   assert.match(code, /^[A-HJ-NP-Z2-9]{6}$/);
   assert.equal(owner.c.isOwner, true);
-  owner.c.owner('settings', { patch: { ...PRESETS.kilat, password: 'kunci' } });
+  owner.c.owner('settings', { patch: { ...BASIC, password: 'kunci' } });
   await until(() => owner.lobbies.at(-1)?.hasPassword, 5000, 'password set');
 
   const ani = player(ref, 'Ani', 2), budi = player(ref, 'Budi', 3);
@@ -93,7 +94,7 @@ test('full online game: create, join with password, bots, socket drop + resume, 
   owner.c.owner('add_bot');
   await until(() => owner.lobbies.at(-1)?.seats.length === 5, 5000, 'bots added');
   assert.deepEqual(owner.lobbies.at(-1).seats.map(s => s.name), ['Yuyun', 'Ani', 'Budi', 'Bot 1', 'Bot 2']);
-  assert.equal(owner.lobbies.at(-1).settings.size, PRESETS.kilat.size);
+  assert.equal(owner.lobbies.at(-1).settings.size, BASIC.size);
   owner.c.owner('start');
   await until(() => budi.states.length > 0, 5000, 'game started');
   const room = () => srv.rooms.get(code);

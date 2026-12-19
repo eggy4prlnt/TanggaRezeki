@@ -2,6 +2,7 @@
 // whenIdle (jeda bot menunggu animasi UI), dan keluar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASIC } from './helpers.mjs';
 import { startBotGame } from '../src/ui/session.js';
 import { chooseAction } from '../src/core/bot.js';
 import { viewForTargets } from '../src/ui/describe.js';
@@ -12,7 +13,7 @@ test('bot game: seat 0 local, 9 bots, plays to the end through intents; states a
   const clock = fakeClock(), rand = makeRand(3), r2 = makeRand(4);
   const states = [], ends = [];
   let sess = null;
-  sess = startBotGame({ name: 'Ani', bots: 9, preset: 'kilat', clock, rand, botDelayMs: 50,
+  sess = startBotGame({ name: 'Ani', bots: 9, settings: BASIC, clock, rand, botDelayMs: 50,
     onReady: s => {
       s.on('state', m => {
         states.push(m);
@@ -30,7 +31,7 @@ test('bot game: seat 0 local, 9 bots, plays to the end through intents; states a
     assert.equal(ends[0].reason, 'over');
     const first = states[0].state;
     assert.equal(first.players.length, 10);
-    assert.equal(first.size, 100, 'preset kilat → board 100');
+    assert.equal(first.size, 100, 'pengaturan dasar → board 100');
     assert.ok(first.players.slice(1).every(p => p.bot));
     for (const m of states) {
       assert.ok(Array.isArray(m.state.players[0].cards), 'own hand visible');
@@ -45,7 +46,7 @@ test('bot game: seat 0 local, 9 bots, plays to the end through intents; states a
 test('whenIdle: bot delay starts only after the UI finished animating (SEEN); stale acks do not count', () => {
   const clock = fakeClock(), rand = makeRand(5);
   const waiting = [], states = [];
-  const sess = startBotGame({ name: 'Ani', bots: 2, preset: 'kilat', clock, rand, botDelayMs: 100, whenIdle: fn => waiting.push(fn),
+  const sess = startBotGame({ name: 'Ani', bots: 2, settings: BASIC, clock, rand, botDelayMs: 100, whenIdle: fn => waiting.push(fn),
     onReady: s => s.on('state', m => states.push(m)) });
   assert.equal(states.length, 1);
   assert.equal(waiting.length, 1);
@@ -65,7 +66,7 @@ test('whenIdle cap: a UI that never reports idle cannot stall the bot game', () 
   const clock = fakeClock(), rand = makeRand(6);
   const states = [];
   let first = true;
-  const sess = startBotGame({ name: 'Ani', bots: 1, preset: 'kilat', clock, rand, botDelayMs: 100,
+  const sess = startBotGame({ name: 'Ani', bots: 1, settings: BASIC, clock, rand, botDelayMs: 100,
     whenIdle: fn => { if (first) { first = false; fn(); } },   // hanya SEEN pertama yang dikirim
     onReady: s => s.on('state', m => states.push(m)) });
   sess.intent({ type: 'ROLL', p: 0 });

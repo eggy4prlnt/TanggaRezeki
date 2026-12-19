@@ -2,6 +2,11 @@
 import { apply } from '../src/core/engine.js';
 import { createGame } from '../src/core/state.js';
 import { BOARD_PREVIEW } from './fixtures/board-preview.mjs';
+import { DEFAULTS } from '../src/core/settings.js';
+
+// Pengaturan dasar (papan 100, tanpa Rezeki, giliran 15 detik) = isi preset Kilat dulu; preset itu dihapus (Ruling R51),
+// tapi tes tetap butuh game tanpa mekanik panjang.
+export const BASIC = { ...DEFAULTS, turnSec: 15 };
 
 // rand berurutan: tiap panggilan mengambil nilai berikutnya (% n). Habis → error, supaya
 // tarikan acak yang tidak diduga langsung ketahuan.

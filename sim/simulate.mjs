@@ -1,5 +1,5 @@
 // simulate.mjs — simulasi game semua-bot untuk menyetel keseimbangan.
-// Pakai: node sim/simulate.mjs --preset kilat|normal|seumur --players 10 --games 2000 [--seed 1] [--max 20000]
+// Pakai: node sim/simulate.mjs --preset normal|seumur --players 10 --games 2000 [--seed 1] [--max 20000]
 import { pathToFileURL } from 'node:url';
 import { makeRand } from './rng.mjs';
 import { playGame } from './play.mjs';

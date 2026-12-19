@@ -90,7 +90,7 @@ const LAYOUT = {
   100: {
     cols: 10, rows: 10,
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['kuliah', 31, 45], ['kerja', 46, 65], ['nikah', 66, 85], ['pensiun', 86, 100]],
-    // Disetel Task 8 (preset Kilat): tidak ada ular di petak 93–99, petak Jurus 6. Tata letak ulang Task 11 (R15).
+    // Disetel Task 8 (dulu preset Kilat): tidak ada ular di petak 93–99, petak Jurus 6. Tata letak ulang Task 11 (R15).
     ladders: [[2,25,'imunisasi'],[8,30,'bayiNgomong'],[21,44,'snbp'],[28,45,'lomba17'],[33,55,'ordal'],[41,60,'magang'],[50,72,'viral'],[61,84,'cpns'],[71,92,'arisan'],[81,99,'mertua']],
     snakes: [[26,15,'nyontek'],[36,23,'hujan'],[49,32,'skripsi'],[58,42,'phk'],[68,53,'bodong'],[74,57,'judol'],[77,64,'pinjol'],[87,76,'tilang'],[88,73,'asamUrat']],
     jurus: [7, 27, 48, 67, 85, 94],

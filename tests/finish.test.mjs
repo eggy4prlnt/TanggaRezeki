@@ -4,7 +4,7 @@ import { apply } from '../src/core/engine.js';
 import { chooseAction } from '../src/core/bot.js';
 import { finishGoal } from '../src/core/rules/retire.js';
 import { standings, finalRanking } from '../src/core/score.js';
-import { seqRand as seqExact, game, types, ofType } from './helpers.mjs';
+import { seqRand as seqExact, game, types, ofType, BASIC } from './helpers.mjs';
 import { playGame } from '../sim/play.mjs';
 import { makeRand } from '../sim/rng.mjs';
 
@@ -68,7 +68,7 @@ test('R45: non-finishers are ranked by score behind the finishers', () => {
 
 test('R45: 10-bot games end with exactly 3 finishers and they lead the ranking', () => {
   for (let g = 0; g < 20; g++) {
-    const res = playGame({ preset: 'kilat', players: 10, rand: makeRand(900 + g), maxActions: 20000 });
+    const res = playGame({ preset: 'dasar', settings: BASIC, players: 10, rand: makeRand(900 + g), maxActions: 20000 });
     assert.equal(res.state.result.reason, 'finish');
     const fin = res.state.result.finishers;
     assert.equal(fin.length, 3);

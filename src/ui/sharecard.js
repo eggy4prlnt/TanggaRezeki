@@ -13,7 +13,7 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 export const MAX_AWARDS = 4;
 
-const PRESET_LABEL = { kilat: '🏃 Kilat', normal: '🎲 Normal', seumur: '🏠 Seumur Hidup' };
+const PRESET_LABEL = { normal: '🎲 Normal', seumur: '🏠 Seumur Hidup' };
 const PRESET_KEYS = ['size', 'rezeki', 'retire', 'generations', 'property', 'intensity', 'kasino', 'turnSec', 'timeLimitMin'];
 
 // Nama preset bila pengaturan sama persis dengan salah satu preset (kursi dan password diabaikan), selain itu null.

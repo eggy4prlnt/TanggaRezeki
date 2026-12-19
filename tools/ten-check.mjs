@@ -1,5 +1,5 @@
 // ten-check.mjs — uji 10 peserta (Task 14 Step 3): 1 host + 4 klien (5 browser headless terisolasi, server
-// Node sungguhan — jalankan dulu `npm start` dengan PORT=5203) + 5 bot, preset Kilat, sampai layar akhir. Sekaligus mengukur durasi nyata satu game.
+// Node sungguhan — jalankan dulu `npm start` dengan PORT=5203) + 5 bot, pengaturan dasar room baru (papan 100, tanpa koin; dulu preset Kilat), sampai layar akhir. Sekaligus mengukur durasi nyata satu game.
 //
 // "Manusia" disimulasikan pengeklik otomatis: LEMPAR DADU diklik setelah jeda pikir acak 2–5 detik sejak tombolnya
 // aktif; dialog (tangkis) dijawab tombol pertama setelah 1,5 detik. Pengeklik tidak memakai kartu Jurus (bot memakai).
@@ -120,7 +120,6 @@ async function main() {
   const code = await A.until(`window.__game.screen === 'lobby' && window.__game.session.code`, 60000);
   check('host membuat room', !!code, code);
   if (!code) throw new Error('no room');
-  await A.ev(`document.querySelector('#lbPresets button[data-p="kilat"]').click()`);
   for (const [i, P] of clients.entries()) {
     await P.go(BASE + `?room=${code}&dev=1&fps=2`);
     await P.ev(`(() => { document.querySelector('#inName').value = '${NAMES[i + 1]}'; document.querySelector('#btnJoin').click(); })()`);
@@ -132,7 +131,7 @@ async function main() {
   await A.until(`document.querySelectorAll('#lbSeats .bd.ok').length === 4 && document.querySelectorAll('#lbSeats li').length === 10`, 15000);
   const lobbyInfo = await A.ev(`({ rows: [...document.querySelectorAll('#lbSeats li')].map(li => li.innerText.replace(/\\s+/g, ' ').trim()),
     preset: document.querySelector('#lbPresets button.on')?.dataset.p })`);
-  check('lobby: 10 kursi (host + 4 klien siap + 5 bot), preset Kilat', lobbyInfo.rows.length === 10 && lobbyInfo.preset === 'kilat',
+  check('lobby: 10 kursi (host + 4 klien siap + 5 bot), pengaturan dasar (bukan preset)', lobbyInfo.rows.length === 10 && lobbyInfo.preset === undefined,
     JSON.stringify(lobbyInfo));
   await A.shot('01-lobby-10.png');
 

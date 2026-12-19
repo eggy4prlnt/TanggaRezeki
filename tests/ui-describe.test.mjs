@@ -1,6 +1,7 @@
 // ui-describe.test.mjs — teks tampilan murni (src/ui/describe.js) dan perlengkapan runtime (src/ui/runtime.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASIC } from './helpers.mjs';
 import { describe, fmtClock, fmtDelta, playerInfo, playerDetail, decisionInfo, viewForTargets } from '../src/ui/describe.js';
 import { makeCryptoRand, makeStorage, memoryStorage } from '../src/ui/runtime.js';
 import { createGame } from '../src/core/state.js';
@@ -12,7 +13,7 @@ import { BAL } from '../src/core/balance.js';
 import { makeRand } from '../sim/rng.mjs';
 
 const seats = n => Array.from({ length: n }, (_, i) => ({ id: 's' + i, name: ['Ani', 'Budi', 'Cici', 'Dodi'][i], bot: i > 0, color: '#e6194b', avatar: '🙂' }));
-const game = (preset = 'normal', n = 4) => createGame(PRESETS[preset], seats(n), makeRand(1));
+const game = (preset = 'normal', n = 4) => createGame(PRESETS[preset] ?? BASIC, seats(n), makeRand(1));
 
 // Semua jenis event dari Kontrak bersama.
 const ALL = [
@@ -81,8 +82,8 @@ test('fmtClock / fmtDelta', () => {
 });
 
 test('playerInfo: coins/debt only with Rezeki, requirement icons by retire mode, generation, autopilot/offline flags', () => {
-  const kilat = viewFor(game('kilat'), 0);
-  let i = playerInfo(kilat, 1);
+  const dasar = viewFor(game('dasar'), 0);
+  let i = playerInfo(dasar, 1);
   assert.equal(i.coins, null);
   assert.deepEqual(i.reqs, []);
   assert.equal(i.gen, null);
@@ -122,7 +123,7 @@ test('decisionInfo: price and balance always shown', () => {
 });
 
 test('viewForTargets: core validTargets works on a filtered view (Begal needs opponent hand counts)', () => {
-  const st = game('kilat');
+  const st = game('dasar');
   st.players[0].cards = ['BEGAL'];
   st.players[1].cards = []; st.players[2].cards = ['ORDAL']; st.players[3].cards = ['SANTET', 'TILANG'];
   st.players.forEach((p, i) => { p.pos = 10 + i; });
@@ -186,7 +187,7 @@ test('playerDetail: public info only — card count, properties with rent, flags
   assert.equal(d.debt, 20); assert.equal(d.me, false); assert.equal(d.gen, '1/2');
   assert.equal(d.stats.find(x => x.label === 'Serangan dikirim').n, 3);
   assert.equal(d.reqs.length, 3);
-  const k = playerDetail(viewFor(game('kilat'), 0), 0, 0);
+  const k = playerDetail(viewFor(game('dasar'), 0), 0, 0);
   assert.equal(k.coins, null); assert.deepEqual(k.props, []); assert.deepEqual(k.reqs, []); assert.equal(k.me, true);
   assert.ok(!k.stats.some(x => x.label === 'Kena pinjol'), 'pinjol stat only with Rezeki');
 });

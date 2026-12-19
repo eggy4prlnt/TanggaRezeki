@@ -15,10 +15,16 @@ test('properti menyalakan rezeki', () => {
 test('lengkap menyalakan rezeki', () => assert.equal(normalize({ ...DEFAULTS, retire: 'lengkap' }).settings.rezeki, 'sedang'));
 test('nilai liar dijepit', () => { const s = normalize({ ...DEFAULTS, seats: 99, turnSec: 7, size: 123 }).settings; assert.deepEqual([s.seats, s.turnSec, s.size], [10, 30, 100]); });
 test('preset', () => {
-  assert.deepEqual(pickKeys(PRESETS.kilat), { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, turnSec: 15 });
+  assert.deepEqual(Object.keys(PRESETS), ['normal', 'seumur'], 'R51: tanpa Kilat');
   assert.deepEqual(pickKeys(PRESETS.normal), { size: 150, rezeki: 'sedang', retire: 'ringan', generations: 1, property: false, turnSec: 30 });
   assert.deepEqual(pickKeys(PRESETS.seumur), { size: 200, rezeki: 'sedang', retire: 'lengkap', generations: 2, property: true, turnSec: 30 });
 });
 test('preset lolos normalize tanpa catatan', () => {
   for (const p of Object.values(PRESETS)) { const r = normalize(p); assert.deepEqual(r.settings, p); assert.equal(r.notes.length, 0); }
+});
+test('R51: pengaturan bekas preset Kilat tetap sah sebagai pengaturan sendiri (Rezeki boleh Mati)', () => {
+  const old = { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, turnSec: 15 };
+  const { settings, notes } = normalize(old);
+  assert.deepEqual(pickKeys(settings), old);
+  assert.deepEqual(notes, []);
 });

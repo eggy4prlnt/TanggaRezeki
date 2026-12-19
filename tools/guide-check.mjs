@@ -1,6 +1,6 @@
 // guide-check.mjs — cek Panduan Simbol & keterangan sorot di browser headless (Edge/Chrome, CDP).
 //  1. Menu (tanpa room): panduan umum, semua tab.
-//  2. Game Kilat (dev auto): hanya tab dasar.
+//  2. Game pengaturan dasar (dev auto &basic=1): hanya tab dasar.
 //  3. Game Seumur Hidup (dev auto): tab Rezeki/Properti/Pensiun & Generasi/Skor; screenshot tiap tab;
 //     sorot mouse sungguhan (pointermove di kanvas) sampai menemukan petak properti dan petak KPR → screenshot tooltip.
 // Pakai: node tools/guide-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/guide]
@@ -80,17 +80,17 @@ async function main() {
   check('menu: Santet untuk ketiga intensitas', /4 \(Santai\) \/ 6 \(Normal\) \/ 8 \(Brutal\)/.test(mj));
   await shot('01-menu-jurus.png');
 
-  // 2. Kilat
-  await go('?dev=1&auto=1&preset=kilat&delay=3000');
+  // 2. Pengaturan dasar (dulu preset Kilat, R51)
+  await go('?dev=1&auto=1&basic=1&delay=3000');
   await until(`window.__game.screen === 'game'`, 30000);
   await openGuide();
   const kTabs = await ev(TABS);
-  check('Kilat: hanya tab dasar', kTabs === 'petak,ular,jurus,nasib,aturan', kTabs);
+  check('Dasar: hanya tab dasar', kTabs === 'petak,ular,jurus,nasib,aturan', kTabs);
   const kp = await ev(guideText);
-  check('Kilat: papan 100, tanpa properti/KPR', kp.includes('(100 petak)') && !kp.includes('Petak Properti') && !kp.includes('Petak KPR'));
-  await shot('02-kilat-petak.png');
+  check('Dasar: papan 100, tanpa properti/KPR', kp.includes('(100 petak)') && !kp.includes('Petak Properti') && !kp.includes('Petak KPR'));
+  await shot('02-dasar-petak.png');
   await openGuide('jurus');
-  check('Kilat (Normal): Santet mundur 6', (await ev(guideText)).includes('Lawan mundur 6 petak'));
+  check('Dasar (Normal): Santet mundur 6', (await ev(guideText)).includes('Lawan mundur 6 petak'));
 
   // 3. Seumur Hidup
   await go('?dev=1&auto=1&preset=seumur&delay=150');

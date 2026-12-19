@@ -6,14 +6,14 @@ import { buildDeck } from '../src/core/cards.js';
 import { PRESETS } from '../src/core/settings.js';
 import { chooseAction, reserve, BOT } from '../src/core/bot.js';
 import { BAL } from '../src/core/balance.js';
-import { game } from './helpers.mjs';
+import { game, BASIC } from './helpers.mjs';
 
 const GAMES = 200;
-for (const preset of ['kilat', 'normal', 'seumur']) for (const n of [2, 6, 10]) {
+for (const preset of ['dasar', 'normal', 'seumur']) for (const n of [2, 6, 10]) {
   test(`bot: ${preset} × ${n} pemain × ${GAMES} game selesai tanpa pelanggaran`, () => {
-    const totalCards = buildDeck(PRESETS[preset].intensity).length;
+    const totalCards = buildDeck((PRESETS[preset] ?? BASIC).intensity).length;
     for (let g = 0; g < GAMES; g++) {
-      const seed = 1000 * n + g + (preset === 'kilat' ? 0 : preset === 'normal' ? 1e6 : 2e6);
+      const seed = 1000 * n + g + (preset === 'dasar' ? 0 : preset === 'normal' ? 1e6 : 2e6);
       const check = st => {
         const cards = st.deck.length + st.discard.length + st.players.reduce((a, q) => a + q.cards.length, 0);
         assert.equal(cards, totalCards, `jumlah kartu berubah (seed ${seed})`);
@@ -24,7 +24,7 @@ for (const preset of ['kilat', 'normal', 'seumur']) for (const n of [2, 6, 10]) 
       };
       let res;
       try {
-        res = playGame({ preset, players: n, rand: makeRand(seed), maxActions: 5000, onStep: check });
+        res = playGame({ preset, settings: PRESETS[preset] ? {} : BASIC, players: n, rand: makeRand(seed), maxActions: 5000, onStep: check });
       } catch (e) {
         if (e instanceof RuleError) assert.fail(`RuleError ${e.code} (seed ${seed}): ${e.message}`);
         throw e;

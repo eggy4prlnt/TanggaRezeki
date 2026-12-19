@@ -7,9 +7,9 @@
 // (status reconnecting; klien mencoba lagi sendiri dan kembali ke kursinya lewat token), "Server tidak bisa
 // dihubungi" (ended). Saat halaman dimuat: ?room=KODE + token tersimpan → bergabung lagi otomatis.
 //
-// Dev: ?dev=1&auto=1&preset=kilat|normal|seumur → 9 bot, kursi sendiri autopilot (modal tetap tampil lalu diklik
+// Dev: ?dev=1&auto=1&preset=normal|seumur → 9 bot, kursi sendiri autopilot (modal tetap tampil lalu diklik
 // otomatis), animasi kecepatan maksimum. Mode otomatis menerapkan batch giliran pemain lain seketika (R16).
-// &instant=0: semua dianimasikan; &instant=1: tanpa animasi. Opsional: &bots=3, &speed=, &delay=, &stat=1, &prop=1.
+// &instant=0: semua dianimasikan; &instant=1: tanpa animasi. Opsional: &bots=3, &speed=, &delay=, &stat=1, &prop=1, &basic=1.
 // window.__game memuat pengait uji (hanya ?dev=1).
 import * as B from './board3d.js';
 import * as PREFS from './prefs.js';
@@ -314,7 +314,9 @@ function startBot(p) {
   MENU.hide();
   startBotGame({
     name: p.name, avatar: p.avatar ?? '🙂', color: p.color, bots: p.bots, preset: p.preset, clock, rand,
-    settings: dev && params.get('prop') === '1' ? { property: true } : {},   // dev: properti di preset mana pun
+    // dev: &prop=1 properti di preset mana pun; &basic=1 pengaturan dasar (papan 100, tanpa koin; isi preset Kilat dulu, R51)
+    settings: { ...(dev && params.get('basic') === '1' ? { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, turnSec: 15 } : {}),
+      ...(dev && params.get('prop') === '1' ? { property: true } : {}) },
     botDelayMs: auto ? num('delay', 60) : undefined,
     whenIdle: fn => PLAYER.whenIdle(fn),
     onReady: s => { sess = s; wire(s); },
@@ -529,7 +531,7 @@ setInterval(() => {
 // Tidak ada leave() saat tab ditutup/refresh: pemain yang refresh harus kembali ke kursinya lewat token (server hanya
 // menandai kursinya putus). Host mode bot hanya hidup di memori halaman ini.
 
-if (auto) startBot({ name: 'Kamu', bots: Math.max(1, Math.min(9, num('bots', 9))), preset: ['kilat', 'normal', 'seumur'].includes(params.get('preset')) ? params.get('preset') : 'normal' });
+if (auto) startBot({ name: 'Kamu', bots: Math.max(1, Math.min(9, num('bots', 9))), preset: ['normal', 'seumur'].includes(params.get('preset')) ? params.get('preset') : 'normal' });
 else resumeOnLoad();
 if (dev) Object.assign(G, { B, HUD, PLAYER, esc, END, storage, CASINO, AUDIT });
 requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; }));

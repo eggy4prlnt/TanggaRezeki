@@ -1,8 +1,8 @@
 // settings.js — pengaturan room: bawaan, preset, dan normalisasi.
 export const DEFAULTS = { size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, intensity: 'normal', kasino: true, turnSec: 30, timeLimitMin: 0, seats: 10, password: '' };
 
+// Ruling R51: preset Kilat dihapus. Pengaturan tetap bebas diatur (Rezeki boleh Mati lewat pengaturan sendiri).
 export const PRESETS = {
-  kilat:  { ...DEFAULTS, size: 100, rezeki: false, retire: 'mati', generations: 1, property: false, turnSec: 15 },
   normal: { ...DEFAULTS, size: 150, rezeki: 'sedang', retire: 'ringan', generations: 1, property: false, turnSec: 30 },
   seumur: { ...DEFAULTS, size: 200, rezeki: 'sedang', retire: 'lengkap', generations: 2, property: true, turnSec: 30 },
 };

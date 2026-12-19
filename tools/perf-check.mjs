@@ -1,6 +1,6 @@
 // perf-check.mjs — ukur beban render tiap level grafis (R30). Server statis sendiri di port 5203, Edge/Chrome headless
 // lewat CDP (swiftshader = GPU lemah, mirip laptop kentang), 1600×900, mode dev auto (?dev=1&auto=1).
-// Untuk tiap level (low/medium/high) × papan (100 = kilat, 200 = seumur):
+// Untuk tiap level (low/medium/high) × papan (100 = pengaturan dasar, 150 = normal, 200 = seumur):
 //   idle   — bot "berpikir" 10 menit (&delay=600000): papan diam, hanya hiasan/HUD yang bergerak
 //   active — game bot sungguhan dengan animasi normal (&instant=0&speed=1&delay=900)
 // dicatat: renderer.info (draw call, segitiga, geometri, tekstur), frame dirender per detik, waktu frame (selang rAF)
@@ -23,7 +23,7 @@ const PORT = 5203, W = 1600, H = 900;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'tools/out/perf');
 mkdirSync(OUT, { recursive: true });
-const PRESET = { 100: 'kilat', 150: 'normal', 200: 'seumur' };
+const PRESET = { 100: 'normal&basic=1', 150: 'normal', 200: 'seumur' };
 
 // ── server statis (hanya port 5203) ──
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',

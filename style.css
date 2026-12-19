@@ -352,7 +352,7 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
 .lb-chatform input{flex:1;min-width:0;font:inherit;font-weight:800;font-size:15px;padding:8px 10px;border:3px solid var(--ink);border-radius:12px;outline:none}
 .lb-chatform .stick{padding:0 14px;font-weight:900;background:var(--yellow)}
 .lb-ro{font-size:13px;font-weight:900;color:#5a6286;background:#eef3ff;border-radius:99px;padding:3px 10px}
-.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.presets{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .presets button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;text-align:left;border-radius:14px}
 .presets button b{font-size:17px;font-weight:900}
 .presets button small{font-size:12px;font-weight:800;color:#5a6286}
@@ -467,7 +467,7 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
   .lb-code{flex-wrap:wrap}
   .lb-code b{font-size:30px;letter-spacing:3px}
   .lb-chat{height:90px}
-  .presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .presets{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .presets button{padding:6px 7px}
   .presets button b{font-size:14px}
   .presets button small{font-size:11px}

@@ -2,6 +2,7 @@
 // whenIdle saat tab tersembunyi, dan pembersihan timer pengaman.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BASIC } from './helpers.mjs';
 import { BatchQueue } from '../src/ui/queue.js';
 import { describe, meTag } from '../src/ui/describe.js';
 import { createGame } from '../src/core/state.js';
@@ -101,7 +102,7 @@ test('released waiter clears its cap timer (no stray timers left)', async () => 
 });
 
 test('describe turn uses "Giliranmu." for me; meTag avoids "Kamu (kamu)"', () => {
-  const st = createGame(PRESETS.kilat, [{ id: 'a', name: 'Ani' }, { id: 'b', name: 'Budi' }], makeRand(1));
+  const st = createGame(BASIC, [{ id: 'a', name: 'Ani' }, { id: 'b', name: 'Budi' }], makeRand(1));
   const ctx = { state: st, me: 0, board: getBoard(100) };
   assert.equal(describe({ type: 'turn', p: 0 }, ctx).log, 'Giliranmu.');
   assert.equal(describe({ type: 'turn', p: 1 }, ctx).log, 'Giliran Budi.');

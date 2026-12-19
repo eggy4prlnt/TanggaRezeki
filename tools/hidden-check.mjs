@@ -15,7 +15,7 @@ let id = 0; const w = new Map(); const errs = []; ws.onmessage = e => { const m 
 const send = (method, params = {}) => new Promise(r => { const k = ++id; w.set(k, r); ws.send(JSON.stringify({ id: k, method, params })); });
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Runtime.enable');
-await send('Page.navigate', { url: 'http://localhost:5180/main.html?dev=1&auto=1&preset=kilat&instant=0' });
+await send('Page.navigate', { url: 'http://localhost:5180/main.html?dev=1&auto=1&basic=1&instant=0' });
 await sleep(12000);
 const ev = async x => (await send('Runtime.evaluate', { expression: x, returnByValue: true })).result.value;
 const before = await ev('window.__game.state.round');
