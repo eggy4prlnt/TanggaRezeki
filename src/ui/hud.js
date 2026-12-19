@@ -45,8 +45,9 @@ export function renderHud(state, mySeat, extra = {}) {
     d.innerHTML = `<div class="av">${esc(p.avatar)}</div>
       <div class="nm"><span class="nmt">${esc(p.name)}${i === mySeat && meTag(p.name) ? ' <em>(kamu)</em>' : ''}</span>
         <span class="ph">${info.gen ? `<b class="gen">${info.gen}</b> ` : ''}${esc(info.phase)}${flags ? ' ' + flags : ''}</span>
-        ${money || reqs ? `<span class="eco">${money}${reqs ? `<span class="reqs">${reqs}</span>` : ''}</span>` : ''}</div>
-      <span class="cards" title="Kartu Jurus"><i></i>${info.cards}</span><span class="pos" title="Petak">${p.pos}</span>`;
+        </div>
+      <span class="cards" title="Kartu Jurus"><i></i>${info.cards}</span><span class="pos" title="Petak">${p.pos}</span>
+      ${money || reqs ? `<span class="eco">${money}${reqs ? `<span class="reqs">${reqs}</span>` : ''}</span>` : ''}`;
     frag.appendChild(d);
   });
   pl.replaceChildren(frag);
