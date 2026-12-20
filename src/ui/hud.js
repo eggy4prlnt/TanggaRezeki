@@ -248,10 +248,10 @@ async function onCard(card) {
   let target = null;
   if (J.kind === 'self') {
     if (!ts.length) {
-      await modal('info', `<h3>${J.icon} ${J.name}</h3><p>Lemparanmu berikutnya memang sudah jalan mundur.</p>`, [{ label: 'OKE', value: null }], { esc: null });
+      await modal('info', `<h3>${J.icon} ${J.name}</h3><p>Putar Balik-mu sudah aktif untuk lemparan berikutnya.</p>`, [{ label: 'OKE', value: null }], { esc: null });
       return;
     }
-    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)} Berguna untuk kabur dari ular di depan, atau mundur ke kaki tangga di belakang.</p>`,
+    target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)}</p>`,
       [{ label: 'PAKAI', value: H.me }, { label: 'Batal', value: null }], { esc: null });
   } else {
     if (!ts.length) {

@@ -22,7 +22,7 @@ import { MSG, REJECT, PLAYER_ACTIONS, OWNER_OPS, newRoomCode, newToken } from '.
 import { createGame } from '../core/state.js';
 import { apply, RuleError } from '../core/engine.js';
 import { chooseAction } from '../core/bot.js';
-import { normalize } from '../core/settings.js';
+import { normalize, PRESETS } from '../core/settings.js';
 import { viewFor, eventsFor } from '../core/view.js';
 import { sha256hex } from './sha256.js';
 import { AUDIT_TIME, auditMs } from '../core/audit/index.js';
@@ -84,7 +84,7 @@ export class HostSession {
       this.code = code ?? newRoomCode(rand);
       this.seq = 0;
       this.joinCounter = 0;
-      ({ settings: this.settings, notes: this.notes } = normalize({}));
+      ({ settings: this.settings, notes: this.notes } = normalize(PRESETS.normal));
       this.passHash = null;
       this.seats = [];
       this.hostSeat = -1;          // belum ada pemilik: manusia pertama yang masuk menjadi pemilik

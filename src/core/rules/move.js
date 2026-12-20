@@ -54,11 +54,31 @@ export function stepBack(state, p, n, ev) {
   ev.push({ type: 'move', p, path });
 }
 
+// Petak akhir kira-kira setelah satu tangga/ular (untuk Putar Balik).
+function landing(board, t) {
+  const l = board.ladders.find(x => x.from === t); if (l) return l.to;
+  const s = board.snakes.find(x => x.from === t); return s ? s.to : t;
+}
+export function smartBack(state, pos, n) {
+  const board = boardOf(state);
+  let f = pos, dir = 1;
+  for (let i = 0; i < n; i++) { if (f === state.size) dir = -1; f += dir; }
+  const b = Math.max(1, pos - n);
+  return b !== pos && landing(board, b) > landing(board, f);
+}
+
 export function rollAndMove(state, p, rand, ev) {
   const pl = state.players[p];
   const n = rand(6) + 1;
   ev.push({ type: 'dice', p, n });
-  if (pl.reverse) { pl.reverse = false; stepBack(state, p, n, ev); }
+  let back = pl.reverse;
+  if (pl.smart) {   // Putar Balik: arah dengan petak akhir (setelah tangga/ular) terjauh; seri → maju. Mengalahkan Salah Jalan.
+    back = smartBack(state, pl.pos, n);
+    pl.smart = false;
+    ev.push({ type: 'effect', p, kind: 'smart_go', by: p, back, wasReverse: pl.reverse });
+  }
+  pl.reverse = false;
+  if (back) stepBack(state, p, n, ev);
   else stepForward(state, p, n, ev);
   return resolveTile(state, p, rand, ev, 0);
 }

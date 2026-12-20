@@ -108,7 +108,7 @@ Semua angka di bawah diambil dari kode (`src/core/`) dan sama dengan isi Panduan
 | 🏍️ Begal | serang | Rampas 1 kartu acak lawan |
 | 📱 Sebar Pinjol | serang | Pasang jebakan di depan lawan; yang kena mundur 6 / 10 / 12 |
 | 🗺️ Salah Jalan | serang | Lemparan dadu lawan berikutnya jalan mundur |
-| ↩️ Putar Balik | diri sendiri | Lemparan dadumu berikutnya jalan mundur (kabur dari ular, atau balik ke kaki tangga) |
+| ↩️ Putar Balik | diri sendiri | Lemparan dadumu berikutnya otomatis ambil arah paling untung: maju, atau mundur kalau itu menghindari ular / naik tangga di belakang. Menangkal Salah Jalan |
 | 🧾 Audit | serang | Lawan main satu minigame 8 detik; salah atau kehabisan waktu = mundur 3 / 5 / 8 petak |
 | 🤝 Orang Dalam | tangkis | Batalkan serangan ke kamu |
 | 📿 Ruqyah | tangkis | Pantulkan serangan ke pengirimnya |

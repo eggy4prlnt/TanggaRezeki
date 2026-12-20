@@ -117,6 +117,8 @@ function apply(ev, ctx) {
       if (ev.kind === 'trap_set') disp.traps[ev.tile] = ev.by;
       if (ev.kind === 'tilang') pl.skip++;
       if (ev.kind === 'reverse') pl.reverse = true;
+      if (ev.kind === 'smart') pl.smart = true;
+      if (ev.kind === 'smart_go') { pl.smart = false; pl.reverse = false; }
       break;
     case 'coins': pl.coins += ev.delta; break;
     case 'buy':
@@ -350,6 +352,13 @@ async function animateEffect(ev, d, ctx, D) {
       D.traps[ev.tile] = ev.by; B.setTrap(ev.tile, true); shown.traps.add(ev.tile);
       toastD(); SFX.play('pop');
       return sleep(900);
+    case 'smart':
+      pl.smart = true;
+      return sleep(300);
+    case 'smart_go':
+      pl.smart = false; pl.reverse = false;
+      toastD(); SFX.play(ev.back ? 'pop' : 'tick');
+      return sleep(ev.back ? 700 : 300);
     case 'reverse':
       pl.reverse = true;
       if (ev.by === p) return sleep(300);

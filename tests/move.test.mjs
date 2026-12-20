@@ -217,3 +217,18 @@ test('resolveTile can resume from a later step', () => {
   assert.deepEqual(types(ev), ['senggol']);
   assert.equal(s.players[1].pos, 5);
 });
+
+test('putar balik: mundur bila maju kena ular / mundur kena tangga; maju bila sama-sama biasa; menang atas Salah Jalan', async () => {
+  const { BOARD_PREVIEW } = await import('./fixtures/board-preview.mjs');
+  const board = { ...structuredClone(BOARD_PREVIEW), snakes: [{ from: 24, to: 4 }], ladders: [{ from: 16, to: 40 }] };
+  // pos 20, dadu 4: maju → 24 (ular ke 4), mundur → 16 (tangga ke 40) → mundur
+  const a = apply(game({ players: [{ pos: 20, smart: true }, {}], boardOverride: board }), ROLL(0), seqRand([3, 0, 0, 0]));
+  assert.deepEqual(pick(a.events, 'move').path, [19, 18, 17, 16]);
+  assert.equal(pick(a.events, 'ladder').to, 40);
+  assert.equal(a.state.players[0].smart, false);
+  // pos 30, dadu 4: maju 34 vs mundur 26 → maju, walau kena Salah Jalan
+  const b = apply(game({ players: [{ pos: 30, smart: true, reverse: true }, {}], boardOverride: board }), ROLL(0), seqRand([3, 0, 0, 0]));
+  assert.deepEqual(pick(b.events, 'move').path, [31, 32, 33, 34]);
+  assert.equal(b.state.players[0].reverse, false);
+  assert.ok(b.events.some(e => e.type === 'effect' && e.kind === 'smart_go' && e.back === false && e.wasReverse));
+});

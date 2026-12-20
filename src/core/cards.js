@@ -7,7 +7,7 @@ export const JURUS = {
   PINJOL:  { kind: 'attack',  name: 'Sebar Pinjol',  icon: '📱', color: '#FF4B59', bg: '#ffe5e8', tag: 'JEBAKAN',desc: 'Pasang jebakan di depan lawan. Yang kena mundur 10.' },
   ORDAL:   { kind: 'defense', name: 'Orang Dalam',   icon: '🤝', color: '#24B988', bg: '#ddf7ea', tag: 'TANGKIS',desc: 'Batalkan serangan ke kamu.' },
   SALAH:   { kind: 'attack',  name: 'Salah Jalan',   icon: '🗺️', color: '#B5179E', bg: '#fbe3f4', tag: 'USIL',   desc: 'Lemparan dadu lawan berikutnya jalan mundur.' },
-  PUTAR:   { kind: 'self',    name: 'Putar Balik',   icon: '↩️', color: '#5E7A1E', bg: '#eef3d6', tag: 'SIASAT', desc: 'Lemparan dadumu berikutnya jalan mundur.' },
+  PUTAR:   { kind: 'self',    name: 'Putar Balik',   icon: '↩️', color: '#5E7A1E', bg: '#eef3d6', tag: 'SIASAT', desc: 'Lemparan dadumu berikutnya otomatis ambil arah paling untung: maju, atau mundur kalau itu menghindari ular / naik tangga. Menangkal Salah Jalan.' },
   AUDIT:   { kind: 'attack',  name: 'Audit',         icon: '🧾', color: '#0F766E', bg: '#d8f3ef', tag: 'USIL',   desc: 'Lawan main minigame 8 detik. Gagal = mundur 5 petak.' },
   RUQYAH:  { kind: 'defense', name: 'Ruqyah',        icon: '📿', color: '#14B8C4', bg: '#dcf6f8', tag: 'PANTUL', desc: 'Pantulkan serangan ke pengirimnya.' },
 };

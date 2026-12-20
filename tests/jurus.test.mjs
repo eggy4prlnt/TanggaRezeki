@@ -105,14 +105,16 @@ test('salah jalan: reverse target; tidak sah bila sudah reverse atau di petak 1'
   reject(() => play(s, 'SALAH', 3), 'bad_target');
 });
 
-test('putar balik: reverse untuk diri sendiri, tidak bisa dobel', () => {
+test('putar balik: arah pintar untuk diri sendiri, tidak bisa dobel', () => {
   const s = game({ players: [{ cards: ['PUTAR'] }, {}] });
   const r = play(s, 'PUTAR', undefined);
-  assert.equal(r.state.players[0].reverse, true);
+  assert.equal(r.state.players[0].smart, true);
   assert.equal(r.state.pending.cardUsed, true);
   assert.deepEqual(r.state.discard, ['PUTAR']);
-  const s2 = game({ players: [{ cards: ['PUTAR'], reverse: true }, {}] });
+  const s2 = game({ players: [{ cards: ['PUTAR'], smart: true }, {}] });
   reject(() => play(s2, 'PUTAR', 0), 'bad_target');
+  const s3 = game({ players: [{ cards: ['PUTAR'], reverse: true }, {}] });   // menangkal Salah Jalan
+  assert.equal(play(s3, 'PUTAR', 0).state.players[0].smart, true);
 });
 
 test('validTargets: tidak diri sendiri, tidak yang sudah selesai, begal butuh kartu, tukar beda petak', () => {

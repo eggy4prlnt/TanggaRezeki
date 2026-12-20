@@ -8,7 +8,7 @@ import { startAudit } from './audit.js';
 // Sasaran sah untuk kartu `card` yang dimainkan pemain `p` → daftar indeks kursi.
 export function validTargets(state, p, card) {
   const me = state.players[p], kind = JURUS[card]?.kind;
-  if (kind === 'self') return me.reverse ? [] : [p];
+  if (kind === 'self') return me.smart ? [] : [p];
   if (kind !== 'attack') return [];
   const out = [];
   state.players.forEach((q, i) => {
@@ -38,9 +38,9 @@ export function playCard(state, action, rand, ev) {
   pend.cardUsed = true;
   ev.push({ type: 'card_play', p, card, target });
 
-  if (kind === 'self') { // Putar Balik
-    me.reverse = true;
-    ev.push({ type: 'effect', p, kind: 'reverse', by: p, card });
+  if (kind === 'self') { // Putar Balik: lemparan berikutnya pilih arah terbaik (lihat move.rollAndMove)
+    me.smart = true;
+    ev.push({ type: 'effect', p, kind: 'smart', by: p, card });
     return;
   }
   me.stats.attacksSent++;

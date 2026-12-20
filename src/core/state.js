@@ -38,7 +38,7 @@ export function drawCard(state, rand) {
 function newPlayer(seat, coins) {
   return {
     id: seat.id, name: seat.name, bot: !!seat.bot, color: seat.color, avatar: seat.avatar,
-    pos: 1, cards: [], skip: 0, reverse: false,
+    pos: 1, cards: [], skip: 0, reverse: false, smart: false,
     coins, debt: 0, debtTick: 0,
     married: false, house: false, gen: 1, genScores: [],
     seenPhases: [], idleTurns: 0, autopilot: false,

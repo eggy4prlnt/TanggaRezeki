@@ -72,7 +72,7 @@ export function describe(ev, ctx) {
     }
     case 'card_play': {
       if (!J) return out(null, `${name} memainkan kartu.`);
-      if (J.kind === 'self') return out(`${J.icon} ${name} pakai ${J.name}!`, 'Lemparan dadu berikutnya jalan mundur.', 'jur', `${name} pakai ${J.name}.`);
+      if (J.kind === 'self') return out(`${J.icon} ${name} pakai ${J.name}!`, 'Lemparan berikutnya otomatis ambil arah paling untung.', 'jur', `${name} pakai ${J.name}.`);
       return out(`${J.icon} ${name} pakai ${J.name}!`, `Sasarannya: ${nm(ev.target)}`, 'jur', `${name} pakai ${J.name} ke ${nm(ev.target)}.`);
     }
     case 'defend':
@@ -163,6 +163,10 @@ function describeEffect(ev, ctx, nm, name) {
       return out('📱 JEBAKAN PINJOL DIPASANG!', `Di petak ${ev.tile}, di depan ${name}. Yang mendarat mundur ${n}.`, 'jur',
         `${by} pasang jebakan Pinjol di petak ${ev.tile}.`);
     }
+    case 'smart': return out(null, `${name} siap putar balik.`);
+    case 'smart_go': return ev.back
+      ? out('↩️ PUTAR BALIK!', `${name} pilih jalan mundur, lebih untung!`, 'jur', `${name} putar balik: jalan mundur.`)
+      : out(null, `${name} tetap jalan maju${ev.wasReverse ? ' (Salah Jalan ditangkal)' : ''}.`, '', `${name} putar balik: tetap maju${ev.wasReverse ? ', Salah Jalan ditangkal' : ''}.`);
     case 'reverse':
       if (ev.by === ev.p) return out(null, `${name} siap putar balik.`);
       return out('🗺️ SALAH JALAN!', `Ikut Google Maps, ${name} bakal jalan mundur di lemparan berikutnya.`, 'bad',
@@ -179,7 +183,8 @@ export function playerInfo(state, i, online) {
   const cards = Array.isArray(pl.cards) ? pl.cards.length : pl.cards?.count ?? 0;
   const flags = [];
   if (pl.skip) flags.push({ icon: '🚓', label: 'ditilang' });
-  if (pl.reverse) flags.push({ icon: '↩️', label: 'jalan mundur' });
+  if (pl.reverse) flags.push({ icon: '🗺️', label: 'jalan mundur' });
+  if (pl.smart) flags.push({ icon: '↩️', label: 'putar balik siap' });
   if (!pl.bot && pl.autopilot) flags.push({ icon: '🤖', label: 'autopilot' });
   if (online && online[i] === false) flags.push({ icon: '📴', label: 'putus' });
   const reqs = [];
@@ -203,7 +208,7 @@ export function playerInfo(state, i, online) {
 }
 
 // Kalimat bendera status untuk popover detail pemain (label pendek dari playerInfo → kalimat).
-const FLAG_TEXT = { '🚓': pl => `Ditilang ${pl.skip} giliran`, '↩️': () => 'Lemparan berikutnya mundur',
+const FLAG_TEXT = { '🚓': pl => `Ditilang ${pl.skip} giliran`, '🗺️': () => 'Lemparan berikutnya mundur', '↩️': () => 'Putar Balik siap (arah paling untung)',
   '🤖': () => 'Autopilot (dimainkan otomatis)', '📴': () => 'Terputus' };
 const STAT_ROWS = [['attacksSent', '🗡️', 'Serangan dikirim'], ['attacksTaken', '🎯', 'Serangan diterima'], ['blocks', '🛡️', 'Serangan ditangkis'],
   ['snakes', '🐍', 'Kena ular'], ['ladders', '🪜', 'Naik tangga'], ['pinjol', '📱', 'Kena pinjol'],

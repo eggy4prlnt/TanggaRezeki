@@ -553,7 +553,19 @@ body:has(#end) #toasts{top:12px}  /* layar akhir: banner di atas kartu, tidak me
 .cs-wheel{display:grid;place-items:center}
 .rwheel{width:200px;height:200px;filter:drop-shadow(0 5px 0 var(--ink))}
 .rw-rot{transform-box:view-box;transform-origin:0 0}   /* viewBox berpusat di 0,0 */
-.rw-n{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:10px;fill:#fff}
+.rw-n{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:9.5px;fill:#fff}
+/* Saat roda berputar & hasil: meja disembunyikan, roda besar, hasil di tengah roda. */
+.cs-box.bigw{width:min(620px,96vw)}
+.cs-box.bigw .cs-table{display:none}
+.cs-box.bigw .cs-body{grid-template-columns:1fr}
+.cs-box.bigw .cs-side{align-items:center;text-align:center}
+.cs-box.bigw .rwheel{width:min(440px,62vh,88vw);height:min(440px,62vh,88vw)}
+.cs-box.bigw .cs-res{justify-content:center}
+.rw-hn{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:40px;fill:#fff}
+.rw-hc{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:12px;fill:#fff;letter-spacing:.5px}
+.rw-hub{animation:hubin .4s cubic-bezier(.2,1.8,.4,1);transform-box:view-box;transform-origin:0 0}
+@keyframes hubin{from{transform:scale(1.5)}}
+.rw-pocket{animation:rtw .6s ease-in-out infinite alternate}
 .rw-ball.spin{animation:ballb .16s ease-in-out infinite alternate}
 @keyframes ballb{to{transform:translateY(7px)}}
 .cs-res{display:flex;align-items:center;gap:10px;min-height:20px}

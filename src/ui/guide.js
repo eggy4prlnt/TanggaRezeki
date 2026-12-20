@@ -190,7 +190,7 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     row('↩️', 'Mantul', `Kalau angka dadu melebihi ${size}, sisa langkah berjalan mundur.`),
     row('💥', 'Senggolan', `Mendarat di petak yang sudah ada bidaknya: bidak lama terdorong mundur ${SENGGOL_BACK} (kecuali di petak 1).`),
     row('🚓', 'Ditilang', 'Kehilangan 1 giliran. Tanda "ditilang" muncul di daftar pemain.'),
-    row('↩️', 'Jalan mundur', 'Dari kartu Putar Balik / Salah Jalan. Tanda "mundur" muncul di daftar pemain.'),
+    row('↩️', 'Jalan mundur', 'Dari kartu Salah Jalan lawan. Tanda "mundur" muncul di daftar pemain. Putar Balik bisa menangkalnya.'),
     row('🤝', 'Tangkis', `Orang Dalam membatalkan serangan, Ruqyah memantulkannya ke pengirim. Waktu memilih ${HOST.defendMs / 1000} detik.`),
     row('🆘', 'Kejar-kejaran', `Paling belakang dan tangan kosong: ${pct(BAL.catchupChance)} peluang dapat 1 kartu di awal giliran.`),
     row('⏱️', 'Waktu giliran', `${turn}. Kalau habis, dadu dilempar otomatis; ${HOST.afkTurns} giliran diam berturut-turut → autopilot.`),

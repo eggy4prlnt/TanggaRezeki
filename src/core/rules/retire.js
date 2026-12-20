@@ -35,7 +35,7 @@ export function endGame(state, reason, ev) {
 function newGeneration(state, p, ev) {
   const pl = state.players[p];
   pl.gen++;
-  pl.pos = 1; pl.reverse = false; pl.married = false;
+  pl.pos = 1; pl.reverse = false; pl.smart = false; pl.married = false;
   pl.coins = Math.floor(pl.coins * BAL.inheritCoins);
   pl.seenPhases = state.settings.rezeki ? [phaseOf(boardOf(state), 1).id] : [];
   ev.push({ type: 'newgen', p, gen: pl.gen, coins: pl.coins });

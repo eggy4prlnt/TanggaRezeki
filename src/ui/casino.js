@@ -158,6 +158,21 @@ function drawSelection() {
 
 // ---------- roda ----------
 
+// Hasil di tengah roda (tidak ikut berputar) + kotak angka yang ditunjuk penunjuk disorot.
+function hubSvg(n, cname) {
+  const step = 360 / WHEEL.length, rad = d => ((d - 90) * Math.PI) / 180;
+  const p = (r, d) => `${(r * Math.cos(rad(d))).toFixed(2)} ${(r * Math.sin(rad(d))).toFixed(2)}`;
+  const a0 = -step / 2, a1 = step / 2;
+  const g = el('g', { class: 'rw-hub' });
+  g.append(
+    el('path', { d: `M${p(56, a0)}L${p(102, a0)}A102 102 0 0 1 ${p(102, a1)}L${p(56, a1)}A56 56 0 0 0 ${p(56, a0)}Z`,
+      fill: 'none', stroke: GOLD, 'stroke-width': 5, class: 'rw-pocket' }),
+    el('circle', { r: 50, fill: COLOR[colorOf(n)], stroke: INK, 'stroke-width': 5 }),
+    el('text', { x: 0, y: -6, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'rw-hn' }, numLabel(n)),
+    el('text', { x: 0, y: 26, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'rw-hc' }, cname));
+  return g;
+}
+
 function wheelSvg() {
   const svg = el('svg', { viewBox: '-110 -110 220 220', class: 'rwheel', 'aria-hidden': 'true' });
   const rot = el('g', { class: 'rw-rot' });
@@ -167,7 +182,7 @@ function wheelSvg() {
     const p = (r, d) => `${(r * Math.cos(rad(d))).toFixed(2)} ${(r * Math.sin(rad(d))).toFixed(2)}`;
     rot.appendChild(el('path', { d: `M${p(58, a0)}L${p(100, a0)}A100 100 0 0 1 ${p(100, a1)}L${p(58, a1)}A58 58 0 0 0 ${p(58, a0)}Z`,
       fill: COLOR[colorOf(n)], stroke: '#fff', 'stroke-width': 1.2 }));
-    const t = el('text', { x: 0, y: -86, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'rw-n',
+    const t = el('text', { x: 0, y: -85, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'rw-n',
       transform: `rotate(${i * step})` }, numLabel(n));
     rot.appendChild(t);
   });
@@ -355,6 +370,9 @@ export async function spin(ev, D, me, factor = 1, instant = false) {
   if (instant || closed || document.hidden) return;
   render(!S.root?.firstChild);
   const r = S.root, rot = r.querySelector('.rw-rot'), ball = r.querySelector('.rw-ball');
+  // Roda besar selama putaran + hasil (meja disembunyikan) supaya angka & warna tempat bola jatuh terbaca.
+  r.querySelector('.cs-box').classList.add('bigw');
+  r.querySelector('.rw-hub')?.remove();
   r.querySelector('.cs-res').innerHTML = '<b class="cs-spinning">Roda berputar…</b>';
   const idx = WHEEL.indexOf(ev.n), step = 360 / WHEEL.length;
   const base = Math.ceil(S.rot / 360) * 360;
@@ -369,6 +387,7 @@ export async function spin(ev, D, me, factor = 1, instant = false) {
   clearInterval(ticker);
   ball.classList.remove('spin');
   const c = colorOf(ev.n), cname = { red: 'MERAH', black: 'HITAM', green: 'HIJAU' }[c];
+  r.querySelector('.rwheel')?.appendChild(hubSvg(ev.n, cname));
   const { win } = settle(ev.bet, ev.stake, ev.n);
   r.querySelector('.cs-res').innerHTML = `<div class="cs-num ${c}">${numLabel(ev.n)}</div>
     <div class="cs-out ${win ? 'win' : 'lose'}"><b>${numLabel(ev.n)} ${cname}!</b>

@@ -101,7 +101,7 @@ function planCard(state, p, rand) {
   if (me.cards.includes('PUTAR') && validTargets(state, p, 'PUTAR').length) {
     const snakeAhead = board.snakes.some(s => s.from > me.pos && s.from <= me.pos + 6);
     const ladderBehind = board.ladders.some(l => l.from < me.pos && l.from >= me.pos - 6);
-    if ((snakeAhead || ladderBehind) && rand(100) < BOT.putarPct) return { card: 'PUTAR', target: p };
+    if ((snakeAhead || ladderBehind || me.reverse) && rand(100) < BOT.putarPct) return { card: 'PUTAR', target: p };
   }
   const attacks = me.cards.filter(c => JURUS[c]?.kind === 'attack');
   if (!attacks.length || rand(100) > BOT.attackPct) return null;

@@ -1,3 +1,4 @@
+import { DEFAULTS, PRESETS } from '../src/core/settings.js';
 // host.test.mjs — HostSession lewat transport memori + jam palsu (deterministik, tanpa timer sungguhan).
 // Ruling R42: host tanpa pemain lokal; klien pertama ("Host", kursi 0) adalah pemilik room.
 import { test } from 'node:test';
@@ -28,7 +29,7 @@ function client(net, { pong = true } = {}) {
   return c;
 }
 
-function setup({ settings, botDelayMs = 0, seed = 1, names = [], bots = 0 } = {}) {
+function setup({ settings = DEFAULTS, botDelayMs = 0, seed = 1, names = [], bots = 0 } = {}) {
   const net = createMemoryNet(), clock = fakeClock(), rand = makeRand(seed);
   const host = new HostSession({ transport: net.hostTransport, clock, rand, botDelayMs, code: 'ABCDEF' });
   const owner = client(net);
@@ -728,4 +729,9 @@ test('R47: Main Lagi turns spectators into players while seats are free; the res
   // kursi baru bisa bermain di game berikutnya dan kembali lewat token yang sama
   a.conn.send({ type: MSG.READY, ready: true });
   assert.equal(env.host.seats[2].ready, true);
+});
+
+test('a new room starts with the Normal preset', () => {
+  const host = new HostSession({ transport: createMemoryNet().hostTransport, clock: fakeClock(), rand: makeRand(1), code: 'ABCDEF' });
+  assert.deepEqual(host.settings, PRESETS.normal);
 });
