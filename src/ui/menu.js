@@ -56,6 +56,8 @@ export function initMenu(handlers, { roomCode } = {}) {
     lastForm = 'join';
     H.onJoin?.(profile(), code, $('#inPass').value);
   };
+  // Mode lawan bot dihapus dari menu (permintaan owner); tombolnya hanya muncul untuk alat uji (?dev=1).
+  $('#btnBotMode').hidden = new URLSearchParams(location.search).get('dev') !== '1';
   $('#btnBotMode').onclick = () => { error(''); view('bot'); };
   $('#btnBotBack').onclick = () => { error(''); view('main'); };
   $('#btnMenuGuide').onclick = () => H.onGuide?.();

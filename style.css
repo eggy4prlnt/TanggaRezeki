@@ -81,7 +81,7 @@ button.stick:disabled{opacity:.5;cursor:default}
 /* Ruling R50: tombol JUDI tepat di atas LEMPAR DADU, hanya di giliran sendiri sebelum melempar dadu */
 .judi{position:fixed;right:46px;bottom:180px;width:100px;height:100px;border-radius:50%;background:#FF7AB6;display:grid;place-items:center;align-content:center;text-align:center;font-weight:900;font-size:16px;z-index:5;line-height:1.1}
 .judi span{font-size:36px;display:block}
-.judi[hidden]{display:none}
+.judi[hidden],#btnBotMode[hidden]{display:none}
 @keyframes pulse{50%{box-shadow:0 5px 0 var(--ink),0 0 0 10px #F6B51E55}}
 .rx{position:fixed;right:186px;bottom:34px;display:flex;gap:2px;padding:4px 6px;z-index:5}
 .rx button{background:none;border:0;font-size:26px;padding:2px 4px;border-radius:8px}

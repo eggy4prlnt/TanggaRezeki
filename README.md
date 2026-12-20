@@ -20,7 +20,7 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
 ## Fitur
 
 - **Online 2–10 pemain** lewat link undangan atau kode room 6 huruf; room bisa diberi password.
-- **Bot** untuk mengisi kursi kosong, plus mode **🤖 Main lawan bot** untuk main sendiri.
+- **Bot** untuk mengisi kursi kosong di room.
 - **Papan 3D** (Three.js) dengan 3 ukuran: 100, 150, 200 petak. Tiap papan punya fase hidup, ular, dan tangga
   sendiri, lengkap dengan kota kecil di sekelilingnya.
 - **10 kartu Jurus** untuk menyerang, mengusili, atau menangkis lawan (Santet, Tilang, Begal, Audit, Orang Dalam, …).
@@ -46,7 +46,7 @@ untuk yang mau main lebih lama. Satu orang buat room, bagikan link ke grup, lang
 | | |
 |---|---|
 | ![Halaman depan](docs/screenshots/landing.webp) | ![Menu awal](docs/screenshots/menu.webp) |
-| **Halaman depan** (`index.html`) | **Menu**: Buat Room, Gabung Room, atau main lawan bot |
+| **Halaman depan** (`index.html`) | **Menu**: Buat Room atau Gabung Room |
 | ![Lobby room online](docs/screenshots/lobby.webp) | ![Papan di tengah game](docs/screenshots/papan.webp) |
 | **Lobby**: 3 pemain + 3 bot, preset Seumur Hidup | **Papan** di tengah game, kartu Jurus di tangan |
 | ![Memilih korban kartu Santet](docs/screenshots/jurus.webp) | ![Dompet dan detail pemain](docs/screenshots/dompet.webp) |
@@ -211,9 +211,8 @@ penonton per room. Di **Main Lagi**, penonton dapat kursi kalau masih ada yang k
 
 ## Mode lawan bot
 
-**🤖 Main lawan bot** di menu: pilih 1–9 bot dan preset, lalu main sendiri. Game berjalan seluruhnya di browser
-(tanpa koneksi ke server room), jadi tetap jalan walau server room sedang tidak bisa dihubungi; halaman dan aset
-tetap perlu dimuat dari situsnya.
+Tidak ada lagi di menu. Untuk uji, `main.html?dev=1` menampilkan tombol **🤖 Main lawan bot**: 1–9 bot dan preset,
+seluruhnya di browser (tanpa server room).
 
 ## Arsitektur online
 
