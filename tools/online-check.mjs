@@ -75,7 +75,7 @@ const DRIVER = `
     const $ = s => document.querySelector(s);
     if (!$('#netOverlay') || !$('#netOverlay').classList.contains('hidden')) return;
     if (!window.__holdCard && $('#cardDlg') && !$('#cardDlg').classList.contains('hidden')) { $('#cdOk')?.click(); return; }
-    // Kasino (R48): hasil sendiri → OKE; tawaran rolet → "Nggak main". Audit (R49): sasaran memilih jawaban pertama.
+    // Kasino (R48/R50): hasil sendiri → OKE; meja terbuka → "Nggak main" (DRIVER tidak menekan JUDI). Audit (R49): jawaban pertama.
     if ($('#casino') && !$('#casino').classList.contains('hidden')) { const b = $('#csOk') || $('#csSkip'); if (b) { b.click(); return; } }
     if ($('#audit .au-box.mine') && !$('#audit').classList.contains('hidden')) {
       const o = [...document.querySelectorAll('#audit .au-opt')].find(x => !x.disabled && !x.classList.contains('live'));
@@ -295,6 +295,26 @@ async function main() {
   const cnt = await A.until(`!document.querySelector('#specPill').classList.contains('hidden') && document.querySelector('#specPill').textContent`, 30000);
   check('players see the spectator count', /1/.test(cnt || ''), cnt);
   await D.shot('06b-spectator.png');
+
+  // R50: tombol 🎰 JUDI di samping LEMPAR DADU, hanya di giliran sendiri sebelum melempar; meja terlihat penonton.
+  await A.ev('window.__drive = false');
+  await A.ev(`window.__game.session.client.conn.send({ type: 'DEV', op: 'casino' })`);   // semua koin ≥ 150
+  const judiShown = `(() => { const b = document.querySelector('#btnJudi'); return !!b && !b.hidden && b.getBoundingClientRect().width > 0; })()`;
+  const aTurn = await A.until(`window.__game.state.pending?.kind === 'turn' && window.__game.state.pending.p === window.__game.session.mySeat
+    && window.__game.HUD.gateIdle() && !document.querySelector('#btnRoll').disabled`, 90000, 250);
+  const judiA = aTurn && await A.until(judiShown, 8000);
+  check('R50: JUDI button on own turn before rolling (not for the spectator)', !!judiA && !(await D.ev(judiShown)));
+  if (judiA) {
+    await A.shot('06c-judi-button.png');
+    await A.ev(`document.querySelector('#btnJudi').click()`);
+    const tbl = await D.until(`!document.querySelector('#casino').classList.contains('hidden') && !!document.querySelector('#casino .rtable')`, 15000);
+    check('R50: roulette table opens live for the spectator', !!tbl);
+    await A.until(`!!document.querySelector('#csSkip')`, 10000);
+    await A.ev(`document.querySelector('#csSkip').click()`);
+    const backA = await A.until(`window.__game.state.pending?.kind === 'turn' && window.__game.state.pending.gambled && window.__game.HUD.gateIdle()`, 10000);
+    check('R50: "Nggak main" → same turn continues, JUDI used up', !!backA && !(await A.ev(judiShown)));
+  }
+  await A.ev('window.__drive = true');
 
   // ---------- 3. klien refresh → kembali lewat token ----------
   const seatC = (await st(C)).seat;

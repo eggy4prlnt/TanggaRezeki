@@ -232,7 +232,7 @@ function readout(key, hover = false) {
   // Ruling R52: untung bersih per putaran maks WIN_CAP; tampilkan untung kalau menang dengan taruhan terpilih.
   const stake = S.stake ?? S.stakes?.[0] ?? 25, full = stake * t.pay;
   const gain = full > WIN_CAP ? `<b class="cs-cap">menang +${WIN_CAP} (maks)</b>` : `menang +${full}`;
-  return `<b>${hover ? '👆 ' : '🎯 '}${esc(betText(key))}</b><span>${esc(t.name)} · bayar ${t.pay}:1 · ${gain} · maks +${WIN_CAP}</span>`;
+  return `<b>${hover ? '👆 ' : '🎯 '}${esc(betText(key))}</b><span>${esc(t.name)} · bayar ${t.pay}:1 · ${gain}${full > WIN_CAP ? '' : ` · maks +${WIN_CAP}`}</span>`;
 }
 
 const who = () => (S.mine ? 'Kamu' : S.ctx?.players?.[S.seat]?.name ?? '?');
