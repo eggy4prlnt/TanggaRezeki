@@ -119,11 +119,12 @@ function apply(ev, ctx) {
       if (ev.kind === 'reverse') pl.reverse = true;
       if (ev.kind === 'smart') pl.smart = true;
       if (ev.kind === 'smart_go') { pl.smart = false; pl.reverse = false; }
+      if (ev.kind === 'parity') pl.parity = ev.choice;
+      if (ev.kind === 'parity_go') pl.parity = null;
       break;
     case 'coins': pl.coins += ev.delta; break;
     case 'buy':
       if (ev.what === 'prop') disp.owners[ev.tile] = ev.p;
-      if (ev.what === 'house') pl.house = true;
       break;
     case 'married': pl.married = true; break;
     case 'roulette': CASINO.spin(ev, disp, ctx.me, 1, true); break;
@@ -228,7 +229,7 @@ async function animate(ev, d, ctx, D) {
       if (J) cardDialog({ kind: 'play', card: ev.card, actor: p, target: ev.target, me, D });
       else toastD();
       if (pl.bot && J?.kind === 'attack' && rand(100) < 70) say(p, pick(LINES.attack));
-      if (pl.bot && J?.kind === 'self' && rand(2)) say(p, pick(LINES.putar));
+      if (pl.bot && ev.card === 'PUTAR' && rand(2)) say(p, pick(LINES.putar));
       return sleep(1500);
     }
     case 'defend':
@@ -263,7 +264,6 @@ async function animate(ev, d, ctx, D) {
     case 'buy':
       toastD(); SFX.play('good');
       if (ev.what === 'prop') { D.owners[ev.tile] = p; B.setOwner(ev.tile, pl.color); shown.owners.set(ev.tile, pl.color); }
-      if (ev.what === 'house') pl.house = true;
       B.sparkle(p, 0x24B988);
       return sleep(900);
     case 'rent':
@@ -355,6 +355,12 @@ async function animateEffect(ev, d, ctx, D) {
     case 'smart':
       pl.smart = true;
       return sleep(300);
+    case 'parity':
+      pl.parity = ev.choice;
+      return sleep(300);
+    case 'parity_go':
+      pl.parity = null;
+      return;
     case 'smart_go':
       pl.smart = false; pl.reverse = false;
       toastD(); SFX.play(ev.back ? 'pop' : 'tick');
@@ -505,7 +511,8 @@ function cardDialog(o) {
     if (o.kind === 'gain') {
       caption = `Kamu dapat kartu Jurus · ${esc(GAIN_WHY[o.reason] ?? 'Kartu baru')}`;
       hint = 'Kartunya masuk ke tanganmu.';
-    } else if (J.kind === 'self') caption = `${sw(o.actor)}${esc(nm(o.actor))} siap putar balik`;
+    } else if (o.card === 'DADU') caption = `${sw(o.actor)}${esc(nm(o.actor))} pilih dadu sendiri`;
+    else if (J.kind === 'self') caption = `${sw(o.actor)}${esc(nm(o.actor))} siap putar balik`;
     else caption = `${sw(o.actor)}${esc(nm(o.actor))} → ${sw(o.target)}${esc(nm(o.target))}`;
   }
   if (!who) return;

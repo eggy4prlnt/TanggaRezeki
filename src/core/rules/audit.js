@@ -5,7 +5,7 @@
 import { RuleError } from '../state.js';
 import { effectValues } from '../cards.js';
 import { pickGame, makeAudit, validAnswer, isCorrect } from '../audit/index.js';
-import { stepBack } from './move.js';
+import { stepBack, followLink } from './move.js';
 
 // Dipanggil dari applyAttack: `src` mengaudit `tgt`. Pending sekarang (giliran penyerang) disimpan di `ret`.
 export function startAudit(state, src, tgt, rand, ev) {
@@ -19,7 +19,7 @@ export function startAudit(state, src, tgt, rand, ev) {
 }
 
 // Aksi ANSWER {answer} (given) atau TIMEOUT dari host (given = null).
-export function resolveAudit(state, given, ev) {
+export function resolveAudit(state, given, ev, rand) {
   const pend = state.pending, { p, by, game, q, ans } = pend;
   if (given !== null && !validAnswer(game, q, given)) throw new RuleError('bad_action');
   const ok = given !== null && isCorrect(ans, given);
@@ -30,5 +30,5 @@ export function resolveAudit(state, given, ev) {
   ev.push({ type: 'audit_result', p, by, game, given, ans, ok, timeout: given === null, from,
     to: ok ? from : Math.max(1, from - back) });
   if (ok) pl.stats.auditLolos = (pl.stats.auditLolos ?? 0) + 1;
-  else { pl.stats.auditGagal = (pl.stats.auditGagal ?? 0) + 1; stepBack(state, p, back, ev); }
+  else { pl.stats.auditGagal = (pl.stats.auditGagal ?? 0) + 1; stepBack(state, p, back, ev); followLink(state, p, ev, rand); }
 }

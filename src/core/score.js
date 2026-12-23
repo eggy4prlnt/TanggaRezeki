@@ -8,7 +8,7 @@ import { boardOf } from './state.js';
 export function genProgress(state, p) {
   const pl = state.players[p], w = BAL.score;
   const reqs = state.settings.retire === 'mati' ? 0
-    : (pl.married ? 1 : 0) + (pl.house ? 1 : 0) + (pl.coins >= BAL.savingsMin ? 1 : 0);
+    : (pl.married ? 1 : 0) + (pl.coins >= BAL.savingsMin ? 1 : 0);
   return { tiles: pl.pos * w.tile, retire: pl.pos === state.size ? w.retire : 0, reqs: reqs * w.req };
 }
 

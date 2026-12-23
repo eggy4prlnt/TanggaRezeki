@@ -68,11 +68,11 @@ test('rezeki off: all coin effects ignored', () => {
 test('salary once per phase per generation', () => {
   const s0 = R({ settings: { rezeki: 'banyak' }, players: [{ pos: 1 }, {}] });
   const start = s0.players[0].coins;
-  // 1 + 3 = tangga 4 -> 25 (sekolah): +15
+  // 1 + 3 = tangga 4 -> 25 (sekolah): bonus tangga + gaji
   let r = apply(s0, ROLL(0), seqRand([2]));
   assert.equal(r.state.players[0].pos, 25);
-  assert.equal(r.state.players[0].coins, start + BAL.salary);
-  assert.deepEqual(ofType(r.events, 'coins'), [{ type: 'coins', p: 0, delta: BAL.salary, reason: 'gaji' }]);
+  assert.equal(r.state.players[0].coins, start + BAL.ladderBonus + BAL.salary);
+  assert.deepEqual(ofType(r.events, 'coins'), [{ type: 'coins', p: 0, delta: BAL.ladderBonus, reason: 'tangga' }, { type: 'coins', p: 0, delta: BAL.salary, reason: 'gaji' }]);
   // turun lewat ular 26 -> 6 (koin banyak + gaji >= biaya sogok -> tawaran sogok; tolak)
   assert.ok(r.state.players[0].coins >= BAL.sogokBase + BAL.sogokPerTile * 20);
   let s = r.state; s.turn = 0; s.pending = { kind: 'turn', p: 0, cardUsed: false, then: null };
@@ -158,6 +158,28 @@ test('declining sogok continues the tile chain', () => {
   const no = apply(r.state, DECIDE(0, false), seqRand([]));
   assert.equal(no.state.players[0].pos, 10);
   assert.equal(settle(no.state).turn, 1);
+});
+
+test('ladder gives BAL.ladderBonus coins only with Rezeki on', () => {
+  // 1 + 3 = tangga 4 -> 25
+  const on = apply(R({ settings: { rezeki: 'sedang' }, players: [{ pos: 1 }, {}] }), ROLL(0), seqRand([2]));
+  assert.deepEqual(ofType(on.events, 'coins')[0], { type: 'coins', p: 0, delta: BAL.ladderBonus, reason: 'tangga' });
+  const off = apply(R({ settings: { rezeki: false }, players: [{ pos: 1 }, {}] }), ROLL(0), seqRand([2]));
+  assert.equal(off.state.players[0].pos, 25); assert.equal(ofType(off.events, 'coins').length, 0);
+});
+
+test('Dana Pensiun: +BAL.pension di awal giliran sendiri selama di fase Pensiun', () => {
+  // papan fixture 100: fase Pensiun 86..100. Pemain 1 di 90 dapat dana pensiun saat gilirannya mulai.
+  const s = R({ settings: { rezeki: 'sedang' }, players: [{ pos: 12 }, { pos: 90, coins: 0 }] });
+  const r = apply(s, ROLL(0), seqRand([0]));
+  assert.equal(r.state.turn, 1);
+  assert.deepEqual(ofType(r.events, 'coins').at(-1), { type: 'coins', p: 1, delta: BAL.pension, reason: 'pensiun' });
+  assert.equal(r.state.players[1].coins, BAL.pension);
+  // di luar fase Pensiun atau Rezeki mati: tidak ada
+  const s2 = R({ settings: { rezeki: 'sedang' }, players: [{ pos: 12 }, { pos: 85, coins: 0 }] });
+  assert.equal(apply(s2, ROLL(0), seqRand([0])).state.players[1].coins, 0);
+  const s3 = R({ settings: { rezeki: false }, players: [{ pos: 12 }, { pos: 90 }] });
+  assert.ok(!ofType(apply(s3, ROLL(0), seqRand([0])).events, 'coins').length);
 });
 
 test('pinjol adds debt', () => {

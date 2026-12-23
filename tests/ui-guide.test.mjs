@@ -91,9 +91,9 @@ test('tab Properti: daftar properti papan dengan harga dan sewa', () => {
 test('tab Pensiun: isi mengikuti syarat dan generasi', () => {
   const ringan = text(tab(guide('normal'), 'pensiun'));
   assert.ok(ringan.includes('Ringan') && ringan.includes('Nikah'));
-  assert.ok(!ringan.includes('Punya rumah'));
+  assert.ok(!ringan.includes('Tabungan'));
   const lengkap = text(tab(guide('seumur'), 'pensiun'));
-  for (const n of [BAL.housePrice, BAL.savingsMin, BAL.inheritCoins * 100]) assert.ok(lengkap.includes(String(n)), String(n));
+  for (const n of [BAL.savingsMin, BAL.inheritCoins * 100]) assert.ok(lengkap.includes(String(n)), String(n));
   assert.ok(lengkap.includes('2 generasi'));
 });
 
@@ -102,7 +102,7 @@ test('tab Skor: bobot dari BAL.score', () => {
   for (const n of [BAL.score.retire, BAL.score.req]) assert.ok(k.includes(`+${n}`), String(n));
 });
 
-test('tooltip properti: pemilik, harga, sewa; KPR: harga rumah', () => {
+test('tooltip properti: pemilik, harga, sewa', () => {
   const s = room('seumur'), b = getBoard(s.size);
   const st = createGame(s, [{ id: 'a', name: 'Ani', bot: false, color: '#e6194b', avatar: '🙂' },
     { id: 'b', name: 'Budi', bot: true, color: '#3cb44b', avatar: '🙂' }], makeRand(1));
@@ -112,11 +112,9 @@ test('tooltip properti: pemilik, harga, sewa; KPR: harga rumah', () => {
   st.owners[prop.tile] = 1;
   const owned = tileTip(b, prop.tile, { settings: s, state: st });
   assert.ok(owned.includes('Budi') && owned.includes(`${prop.rent} koin`) && owned.includes(`${prop.price}`));
-  const kpr = b.kpr.find(n => !b.properties.some(p => p.tile === n));
-  assert.ok(tileTip(b, kpr, { settings: s, state: st }).includes(`${BAL.housePrice} koin`));
-  // Pengaturan dasar: tidak ada properti / KPR di tooltip
+  // Pengaturan dasar: tidak ada properti di tooltip
   const k = room('dasar'), kb = getBoard(100);
-  for (const n of kb.kpr) assert.ok(!tileTip(kb, n, { settings: k }).includes('KPR'));
+  for (const x of kb.properties) assert.ok(!tileTip(kb, x.tile, { settings: k }).includes('Properti'));
 });
 
 test('tooltip petak Jurus menyebut harga kartu hanya saat Rezeki nyala', () => {

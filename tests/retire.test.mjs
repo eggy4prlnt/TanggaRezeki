@@ -31,10 +31,8 @@ test('retire ringan accepts married', () => {
 
 test('canRetire lists what is missing (lengkap)', () => {
   const s = G('lengkap', { coins: BAL.savingsMin - 1 });
-  assert.deepEqual(canRetire(s, 0), { ok: false, missing: ['nikah', 'rumah', 'tabungan'] });
+  assert.deepEqual(canRetire(s, 0), { ok: false, missing: ['nikah', 'tabungan'] });
   s.players[0].married = true;
-  assert.deepEqual(canRetire(s, 0).missing, ['rumah', 'tabungan']);
-  s.players[0].house = true;
   assert.deepEqual(canRetire(s, 0).missing, ['tabungan']);
   s.players[0].coins = BAL.savingsMin;
   assert.deepEqual(canRetire(s, 0), { ok: true, missing: [] });
@@ -44,9 +42,13 @@ test('canRetire lists what is missing (lengkap)', () => {
 
 test('retire lengkap rejected with missing list, accepted when complete', () => {
   let r = apply(G('lengkap', { married: true, coins: BAL.savingsMin - 1, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
-  assert.deepEqual(ofType(r.events, 'retire_reject')[0].missing, ['rumah', 'tabungan']);
-  assert.equal(r.state.players[0].pos, 66);
-  r = apply(G('lengkap', { married: true, house: true, coins: BAL.savingsMin, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
+  assert.deepEqual(ofType(r.events, 'retire_reject')[0].missing, ['tabungan']);
+  // sudah menikah, cuma kurang tabungan: mundur BAL.rejectBack petak dan kerja serabutan, tidak balik ke fase Nikah
+  assert.equal(r.state.players[0].pos, 100 - BAL.rejectBack);
+  assert.equal(r.state.players[0].coins, BAL.savingsMin - 1 + BAL.rejectWage);
+  assert.deepEqual(ofType(r.events, 'coins').at(-1), { type: 'coins', p: 0, delta: BAL.rejectWage, reason: 'serabutan' });
+  assert.ok(r.state.players[0].seenPhases.includes('nikah'), 'gaji tidak diulang');
+  r = apply(G('lengkap', { married: true, coins: BAL.savingsMin, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja', 'nikah', 'pensiun'] }), ROLL(0), seqRand([1]));
   assert.ok(r.state.over);
 });
 

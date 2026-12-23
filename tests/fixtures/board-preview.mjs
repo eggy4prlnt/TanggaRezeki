@@ -178,11 +178,6 @@ export const BOARD_PREVIEW = deepFreeze({
   80,
   89
  ],
- "kpr": [
-  51,
-  61,
-  78
- ],
  "properties": [
   {
    "tile": 35,

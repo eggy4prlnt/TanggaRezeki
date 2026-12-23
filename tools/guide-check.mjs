@@ -2,7 +2,7 @@
 //  1. Menu (tanpa room): panduan umum, semua tab.
 //  2. Game pengaturan dasar (dev auto &basic=1): hanya tab dasar.
 //  3. Game Seumur Hidup (dev auto): tab Rezeki/Properti/Pensiun & Generasi/Skor; screenshot tiap tab;
-//     sorot mouse sungguhan (pointermove di kanvas) sampai menemukan petak properti dan petak KPR → screenshot tooltip.
+//     sorot mouse sungguhan (pointermove di kanvas) sampai menemukan petak properti → screenshot tooltip.
 // Pakai: node tools/guide-check.mjs [--url=http://localhost:5180/main.html] [--out=tools/out/guide]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
@@ -87,7 +87,7 @@ async function main() {
   const kTabs = await ev(TABS);
   check('Dasar: hanya tab dasar', kTabs === 'petak,ular,jurus,nasib,aturan', kTabs);
   const kp = await ev(guideText);
-  check('Dasar: papan 100, tanpa properti/KPR', kp.includes('(100 petak)') && !kp.includes('Petak Properti') && !kp.includes('Petak KPR'));
+  check('Dasar: papan 100, tanpa properti', kp.includes('(100 petak)') && !kp.includes('Petak Properti'));
   await shot('02-dasar-petak.png');
   await openGuide('jurus');
   check('Dasar (Normal): Santet mundur 6', (await ev(guideText)).includes('Lawan mundur 6 petak'));
@@ -113,14 +113,11 @@ async function main() {
   await ev(`(() => { const f = document.querySelector('#camFollow'); if (f.classList.contains('on')) f.click(); document.querySelector('#camReset').click(); })()`);
   await sleep(800);
   const owned = await ev(`Object.keys(window.__game.state.owners).length`);
-  const board = await ev(`(async () => { const { getBoard } = await import('/src/core/boards.js'); const b = getBoard(200); return { props: b.properties.map(p => p.tile), kpr: b.kpr }; })()`);
+  const board = await ev(`(async () => { const { getBoard } = await import('/src/core/boards.js'); const b = getBoard(200); return { props: b.properties.map(p => p.tile) }; })()`);
   const ownedTiles = await ev(`Object.keys(window.__game.state.owners).map(Number)`);
   const hp = await ev(HOVER(owned ? ownedTiles : board.props, owned ? 'Milik' : 'Properti:'));
   check(`hover petak properti (${owned ? 'ada pemilik' : 'belum ada pemilik'})`, !!hp && /Harga|harga/.test(hp.text) && /sewa/.test(hp.text), hp ? hp.text.replace(/\n/g, ' ⏎ ') : 'tidak ketemu');
   if (hp) await shot(`${String(i++).padStart(2, '0')}-hover-properti.png`);
-  const hk = await ev(HOVER(board.kpr, 'Petak KPR'));
-  check('hover petak KPR', !!hk && hk.text.includes('beli rumah seharga'), hk ? hk.text.replace(/\n/g, ' ⏎ ') : 'tidak ketemu');
-  if (hk) await shot(`${String(i++).padStart(2, '0')}-hover-kpr.png`);
   ws.close();
 }
 

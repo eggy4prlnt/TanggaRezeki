@@ -39,6 +39,13 @@ export function paySalary(state, p, ev) {
   gain(state, p, BAL.salary, 'gaji', ev);
 }
 
+// Dana Pensiun: di awal giliran sendiri, bidak di fase terakhir (Pensiun) dapat BAL.pension koin.
+export function payPension(state, p, ev) {
+  if (!rezekiOn(state)) return;
+  const pl = state.players[p], phases = boardOf(state).phases;
+  if (pl.pos >= phases[phases.length - 1].from && pl.pos < state.size) gain(state, p, BAL.pension, 'pensiun', ev);
+}
+
 export function addDebt(state, p, amount) {
   if (!rezekiOn(state)) return;
   const pl = state.players[p];

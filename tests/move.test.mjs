@@ -59,6 +59,14 @@ test('exact finish wins (retire mati)', () => {
   throwsCode(() => apply(state, ROLL(1), seqRand([0])), 'game_over');
 });
 
+test('senggol ke kaki tangga: yang terdorong ikut naik', () => {
+  // pemain 1 di 23 terdorong ke 21 = kaki tangga 21→42
+  const s = game({ players: [{ pos: 20 }, { pos: 23 }] });
+  const r = apply(s, { type: 'ROLL', p: 0 }, seqRand([2]));
+  assert.equal(r.state.players[1].pos, 42);
+  assert.deepEqual(r.events.filter(e => e.type === 'ladder')[0], { type: 'ladder', p: 1, from: 21, to: 42 });
+});
+
 test('senggol pushes 2, not on tile 1', () => {
   const a = apply(game({ players: [{ pos: 5 }, { pos: 8 }] }), ROLL(0), seqRand([2]));
   assert.deepEqual(pick(a.events, 'senggol'), { type: 'senggol', p: 1, by: 0, from: 8, to: 6 });
@@ -126,7 +134,7 @@ test('nasib skip and card effects', () => {
 
 test('chain terminates', () => {
   const nasib = Array.from({ length: 98 }, (_, i) => i + 2); // 2..99 semuanya Nasib
-  const board = { ...BOARD_PREVIEW, ladders: [], snakes: [], jurus: [], nasib, kpr: [], properties: [] };
+  const board = { ...BOARD_PREVIEW, ladders: [], snakes: [], jurus: [], nasib, properties: [] };
   // dadu selalu 6, kartu selalu Kondangan, dadu nasib selalu 6 → maju 4 ke Nasib lain, terus-menerus
   const rand = n => (n === 6 ? 5 : 0);
   const { state, events } = apply(game({ boardOverride: board }), ROLL(0), rand);

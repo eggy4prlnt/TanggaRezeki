@@ -374,7 +374,7 @@ function setupBoard(state) {
   const key = `${state.size}|${state.settings.property}|${!!state.settings.rezeki}`;
   if (key !== boardKey) {
     board = boardOf(state);
-    const opts = { props: !!state.settings.property, kpr: !!state.settings.rezeki };
+    const opts = { props: !!state.settings.property };
     B.buildBoard(board, opts);
     GL.setBoard(board, opts);
     boardKey = key;

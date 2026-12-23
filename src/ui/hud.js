@@ -11,7 +11,7 @@ import * as B from './board3d.js';
 import { TurnGate, ACT_RETRY_MS } from './turngate.js';
 
 const $ = s => document.querySelector(s);
-const DECISIONS = ['defend', 'buy_card', 'buy_prop', 'buy_house', 'sogok'];
+const DECISIONS = ['defend', 'buy_card', 'buy_prop', 'sogok'];
 
 const H = {
   state: null, me: null, online: null, send: () => {}, deadline: null, timerOwner: null,
@@ -67,7 +67,7 @@ export function renderHud(state, mySeat, extra = {}) {
 
 // ---------- dompet pemain lokal (Ruling R28) ----------
 // Tampil hanya bila Rezeki menyala. Angka dari playerInfo (inti); tidak ada angka aturan di sini.
-const REQ_NAME = { nikah: ['💍', 'Nikah'], rumah: ['🏠', 'Rumah'], tabungan: ['🏦', 'Tabungan'] };
+const REQ_NAME = { nikah: ['💍', 'Nikah'], tabungan: ['🏦', 'Tabungan'] };
 let walletCoins = null;
 function renderWallet(state, me) {
   const w = $('#wallet');
@@ -142,7 +142,6 @@ function renderDetail() {
     row('🃏', 'Kartu Jurus', d.cards),
     ...(d.coins != null ? [row('💰', 'Koin', d.coins)] : []),
     ...(d.debt != null ? [row('🧾', 'Utang', d.debt, 'bad')] : []),
-    ...(d.house ? [row('🏠', 'Rumah', 'punya')] : []),
   ].join('');
   const props = d.props.length ? `<h4>Properti</h4><ul>${d.props.map(x => row('🏪', `${esc(x.name)} <small>(petak ${x.tile})</small>`, x.rent != null ? `sewa ${x.rent}` : '')).join('')}</ul>` : '';
   const reqs = d.reqs.length ? `<h4>Syarat pensiun</h4><ul>${d.reqs.map(r => {
@@ -248,7 +247,15 @@ async function onCard(card) {
   let target = null;
   if (J.kind === 'self') {
     if (!ts.length) {
-      await modal('info', `<h3>${J.icon} ${J.name}</h3><p>Putar Balik-mu sudah aktif untuk lemparan berikutnya.</p>`, [{ label: 'OKE', value: null }], { esc: null });
+      await modal('info', `<h3>${J.icon} ${J.name}</h3><p>${J.name}-mu sudah aktif untuk lemparan berikutnya.</p>`, [{ label: 'OKE', value: null }], { esc: null });
+      return;
+    }
+    if (card === 'DADU') {
+      const choice = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)} Mau yang mana?</p>`,
+        [{ label: 'GENAP (2 · 4 · 6)', value: 'genap' }, { label: 'GANJIL (1 · 3 · 5)', value: 'ganjil' }, { label: 'Batal', value: null }], { esc: null });
+      if (choice == null || !myTurn() || myPend().cardUsed) return;
+      H.send({ type: 'PLAY_CARD', p: H.me, card, target: H.me, choice });
+      markActed();
       return;
     }
     target = await modal('target', `<h3>${J.icon} ${J.name}</h3><p>${cardDesc(card, s.settings?.intensity)}</p>`,

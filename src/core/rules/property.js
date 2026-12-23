@@ -1,5 +1,4 @@
-// rules/property.js — properti (sewa), KPR (rumah), dan status menikah. Semua memutasi `state` milik engine.
-import { BAL } from '../balance.js';
+// rules/property.js — properti (sewa) dan status menikah. Semua memutasi `state` milik engine.
 import { phaseOf } from '../boards.js';
 import { boardOf } from '../state.js';
 import { rezekiOn, pay, gain } from './rezeki.js';
@@ -35,10 +34,3 @@ export function onPropertyTile(state, p, tile, ev, then) {
   return pl.pos !== start ? 'moved' : undefined;
 }
 
-// Petak KPR: tawarkan rumah bila belum punya dan koin cukup.
-export function onKprTile(state, p, tile, ev, then) {
-  if (!rezekiOn(state) || !boardOf(state).kpr?.includes(tile)) return;
-  const pl = state.players[p];
-  if (pl.house || pl.coins < BAL.housePrice) return;
-  return pause(state, { kind: 'buy_house', p, tile, price: BAL.housePrice }, then);
-}

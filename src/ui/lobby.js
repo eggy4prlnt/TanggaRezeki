@@ -14,7 +14,7 @@ const ROWS = [
   ['rezeki', 'Rezeki (modal awal)', [[false, 'Mati'], ['sedikit', 'Sedikit'], ['sedang', 'Sedang'], ['banyak', 'Banyak']],
     'Koin untuk gaji, beli kartu, sogok ular, properti.'],
   ['retire', 'Syarat pensiun', [['mati', 'Mati'], ['ringan', 'Ringan'], ['lengkap', 'Lengkap']],
-    'Ringan: harus nikah. Lengkap: nikah, rumah, tabungan.'],
+    'Ringan: harus nikah. Lengkap: nikah, tabungan.'],
   ['generations', 'Generasi', [[1, '1'], [2, '2'], [3, '3']], 'Setelah pensiun, anak melanjutkan dari petak 1.'],
   ['property', 'Properti', [[false, 'Mati'], [true, 'Nyala']], 'Beli petak usaha, tarik sewa dari lawan.'],
   ['kasino', 'Kasino 🎰', [[true, 'Nyala'], [false, 'Mati']], 'Tombol 🎰 JUDI di samping Lempar Dadu: rolet sekali per giliran, taruhan 25–100 koin. Hanya kalau Rezeki nyala.'],

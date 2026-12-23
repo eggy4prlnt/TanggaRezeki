@@ -24,10 +24,10 @@ export const CARD_REASON = {
   hiburan: 'Hiburan habis kena ular', jurus: 'Dapat dari petak Jurus', nasib: 'Hadiah dari kartu Nasib', beli: 'Beli kartu',
 };
 export const COIN_REASON = {
-  gaji: 'gajian', kartu: 'beli kartu', properti: 'beli properti', rumah: 'KPR rumah', sogok: 'sogok', sewa: 'sewa',
+  gaji: 'gajian', tangga: 'bonus naik tangga', pensiun: 'Dana Pensiun', serabutan: 'kerja serabutan', kartu: 'beli kartu', properti: 'beli properti', sogok: 'sogok', sewa: 'sewa',
   nasib: 'Nasib', cicilan: 'cicilan pinjol', kasino: 'Kasino',
 };
-export const MISSING = { nikah: 'nikah', rumah: 'rumah', tabungan: `tabungan ${BAL.savingsMin} koin` };
+export const MISSING = { nikah: 'nikah', tabungan: `tabungan ${BAL.savingsMin} koin` };
 
 const list = a => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' dan ' + a[a.length - 1]);
 
@@ -72,6 +72,7 @@ export function describe(ev, ctx) {
     }
     case 'card_play': {
       if (!J) return out(null, `${name} memainkan kartu.`);
+      if (ev.card === 'DADU') return out(`${J.icon} ${name} pakai ${J.name}!`, 'Lemparan berikutnya dadu pilihan.', 'jur', `${name} pakai ${J.name}.`);
       if (J.kind === 'self') return out(`${J.icon} ${name} pakai ${J.name}!`, 'Lemparan berikutnya otomatis ambil arah paling untung.', 'jur', `${name} pakai ${J.name}.`);
       return out(`${J.icon} ${name} pakai ${J.name}!`, `Sasarannya: ${nm(ev.target)}`, 'jur', `${name} pakai ${J.name} ke ${nm(ev.target)}.`);
     }
@@ -98,7 +99,6 @@ export function describe(ev, ctx) {
     }
     case 'buy': {
       if (ev.what === 'card') return out('🛒 Beli kartu', `${name} beli kartu Jurus seharga ${ev.price} koin.`, 'jur');
-      if (ev.what === 'house') return out('🏠 PUNYA RUMAH!', `${name} ambil KPR rumah seharga ${ev.price} koin.`, 'good');
       const prop = board.properties?.find(x => x.tile === ev.tile);
       return out('🏪 PROPERTI BARU!', `${name} beli ${prop?.name ?? 'properti'} (petak ${ev.tile}) seharga ${ev.price} koin.`, 'good');
     }
@@ -109,6 +109,7 @@ export function describe(ev, ctx) {
     case 'married': return out('💍 MENIKAH!', `${name} resmi berkeluarga.`, 'good', `${name} menikah.`);
     case 'retire_reject': {
       const miss = list((ev.missing ?? []).map(m => MISSING[m] ?? m));
+      if (ev.wage) return out('🚫 BELUM BISA PENSIUN!', `Kurang ${miss || 'syarat'}. ${name} mundur ke petak ${ev.to}, kerja serabutan +${ev.wage} koin.`, 'bad');
       return out('🚫 BELUM BISA PENSIUN!', `Kurang ${miss || 'syarat'}. ${name} balik kerja ke petak ${ev.to}.`, 'bad');
     }
     case 'retire': {
@@ -164,6 +165,8 @@ function describeEffect(ev, ctx, nm, name) {
         `${by} pasang jebakan Pinjol di petak ${ev.tile}.`);
     }
     case 'smart': return out(null, `${name} siap putar balik.`);
+    case 'parity': return out(null, `${name} pilih dadu ${ev.choice}.`);
+    case 'parity_go': return out(null, `${name} lempar dadu ${ev.choice}.`);
     case 'smart_go': return ev.back
       ? out('↩️ PUTAR BALIK!', `${name} pilih jalan mundur, lebih untung!`, 'jur', `${name} putar balik: jalan mundur.`)
       : out(null, `${name} tetap jalan maju${ev.wasReverse ? ' (Salah Jalan ditangkal)' : ''}.`, '', `${name} putar balik: tetap maju${ev.wasReverse ? ', Salah Jalan ditangkal' : ''}.`);
@@ -185,13 +188,13 @@ export function playerInfo(state, i, online) {
   if (pl.skip) flags.push({ icon: '🚓', label: 'ditilang' });
   if (pl.reverse) flags.push({ icon: '🗺️', label: 'jalan mundur' });
   if (pl.smart) flags.push({ icon: '↩️', label: 'putar balik siap' });
+  if (pl.parity) flags.push({ icon: '🎲', label: `dadu ${pl.parity}` });
   if (!pl.bot && pl.autopilot) flags.push({ icon: '🤖', label: 'autopilot' });
   if (online && online[i] === false) flags.push({ icon: '📴', label: 'putus' });
   const reqs = [];
   if (s.retire && s.retire !== 'mati') {
     reqs.push({ key: 'nikah', icon: '💍', label: 'nikah', ok: !!pl.married });
     if (s.retire === 'lengkap') {
-      reqs.push({ key: 'rumah', icon: '🏠', label: 'rumah', ok: !!pl.house });
       reqs.push({ key: 'tabungan', icon: '💰', label: `tabungan ≥ ${BAL.savingsMin}`, ok: pl.coins >= BAL.savingsMin,
         have: pl.coins, need: BAL.savingsMin });
     }
@@ -230,7 +233,7 @@ export function playerDetail(state, i, me, online) {
   return {
     name: pl.name, avatar: pl.avatar, color: pl.color, me: i === me, status,
     gen: state.settings.generations > 1 ? `${pl.gen}/${state.settings.generations}` : null, phase: info.phase, pos: pl.pos, size: state.size, cards: info.cards, flags,
-    coins: info.coins, debt: info.debt, house: state.settings.rezeki ? !!pl.house : null, props, reqs: info.reqs, stats,
+    coins: info.coins, debt: info.debt, props, reqs: info.reqs, stats,
   };
 }
 
@@ -250,11 +253,6 @@ export function decisionInfo(state, pend, me) {
       return { title: `🏪 Beli ${esc(prop?.name ?? 'properti')}?`,
         body: `Petak ${pend.tile}. Harga <b>${cost} koin</b>; pemain lain yang mendarat bayar sewa ${prop?.rent ?? '?'} koin ke kamu.`,
         saldo, yes: `BELI (${cost} koin)`, no: 'Lewat saja' };
-    }
-    case 'buy_house': {
-      const need = state.settings.retire === 'lengkap' && !pl?.house;
-      return { title: '🏠 Ambil KPR rumah?', body: `Rumah seharga <b>${cost} koin</b>.${need ? ' Rumah jadi syarat pensiun!' : ''}`,
-        saldo, yes: `AMBIL (${cost} koin)`, no: 'Nanti dulu' };
     }
     case 'sogok': {
       const sn = board.snakes.find(x => x.from === pend.tile);

@@ -58,27 +58,23 @@ test('bot: ambang beli kartu / properti / rumah / sogok', () => {
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 50), true);
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 49), false);
 });
-test('bot: Syarat Lengkap — tabungan dijaga (rumah + tabungan minimum), rumah dibeli di KPR begitu terjangkau', () => {
+test('bot: Syarat Lengkap — tabungan minimum dijaga', () => {
   const s = game({ settings: { rezeki: 'sedang', retire: 'lengkap', property: false }, players: [{}, {}] });
   const ask = (pending, coins, extra = {}) => {
     const t = structuredClone(s); t.players[0].coins = coins; Object.assign(t.players[0], extra);
     t.pending = { p: 0, then: { step: 'senggol', p: 0, depth: 0 }, ...pending };
     return chooseAction(t, 0, R(0)).yes;
   };
-  const need = BAL.housePrice + BAL.savingsMin;
+  const need = BAL.savingsMin;
   assert.equal(reserve(s, 0), need);
   assert.equal(ask({ kind: 'buy_card', price: 10 }, need + 30), true);
   assert.equal(ask({ kind: 'buy_card', price: 10 }, need + 29), false);
-  assert.equal(ask({ kind: 'buy_card', price: 10 }, 30), false, 'tidak beli kartu dari tabungan rumah');
-  assert.equal(ask({ kind: 'buy_card', price: 10 }, BAL.savingsMin + 30, { house: true }), true, 'sudah punya rumah → cadangan = tabungan');
-  assert.equal(ask({ kind: 'buy_card', price: 10 }, BAL.savingsMin + 29, { house: true }), false);
+  assert.equal(ask({ kind: 'buy_card', price: 10 }, 30), false, 'tidak beli kartu dari tabungan');
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, 50), false);
   assert.equal(ask({ kind: 'sogok', tile: 43, cost: 30 }, need + 50), true);
-  assert.equal(ask({ kind: 'buy_house', tile: 50, price: BAL.housePrice }, BAL.housePrice), true, 'KPR begitu terjangkau');
   // Ruling R38 (QA play F3): properti tidak menunggu cadangan Lengkap, cukup sisa koin ≥ propKeep setelah membayar.
   assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 30 + BOT.propKeep), true, 'properti dibeli walau di bawah cadangan');
   assert.equal(ask({ kind: 'buy_prop', tile: 33, price: 30 }, 30 + BOT.propKeep - 1), false);
-  assert.equal(ask({ kind: 'buy_house', tile: 50, price: BAL.housePrice }, 500, { house: true }), false);
   const r = game({ settings: { rezeki: 'sedang', retire: 'ringan' } });
   assert.equal(reserve(r, 0), 0, 'di luar Lengkap tidak ada cadangan');
 });
@@ -98,11 +94,6 @@ test('bot: Syarat Lengkap tanpa Properti selalu selesai (papan 100/150/200 × Re
   }
 });
 
-test('bot: rumah tidak dibeli bila syarat rumah tidak dibutuhkan', () => {
-  const s = game({ settings: { rezeki: 'sedang', retire: 'ringan' }, players: [{ coins: 500 }, {}] });
-  s.pending = { kind: 'buy_house', p: 0, tile: 50, price: 80, then: { step: 'senggol', p: 0, depth: 0 } };
-  assert.equal(chooseAction(s, 0, R(0)).yes, false);
-});
 test('bot: sogok ditolak bila ular turun < 15 petak', () => {
   const b = structuredClone(game().customBoard);
   b.snakes.push({ from: 61, to: 51, title: 'Pendek', text: '' });

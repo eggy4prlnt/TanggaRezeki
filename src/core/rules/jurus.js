@@ -2,13 +2,13 @@
 // Semua fungsi memutasi `state` (salinan milik engine) dan menambah event ke `ev`.
 import { JURUS, effectValues } from '../cards.js';
 import { MAX_HAND, RuleError, boardOf } from '../state.js';
-import { stepBack } from './move.js';
+import { stepBack, followLink } from './move.js';
 import { startAudit } from './audit.js';
 
 // Sasaran sah untuk kartu `card` yang dimainkan pemain `p` → daftar indeks kursi.
 export function validTargets(state, p, card) {
   const me = state.players[p], kind = JURUS[card]?.kind;
-  if (kind === 'self') return me.smart ? [] : [p];
+  if (kind === 'self') return (card === 'DADU' ? me.parity : me.smart) ? [] : [p];
   if (kind !== 'attack') return [];
   const out = [];
   state.players.forEach((q, i) => {
@@ -22,6 +22,8 @@ export function validTargets(state, p, card) {
   return out;
 }
 
+export const PARITIES = ['genap', 'ganjil'];
+
 const removeCard = (hand, card) => hand.splice(hand.indexOf(card), 1);
 
 // Aksi PLAY_CARD. Pemanggil (engine) sudah memastikan pending 'turn' milik `action.p`.
@@ -32,12 +34,18 @@ export function playCard(state, action, rand, ev) {
   if (!me.cards.includes(card) || (kind !== 'attack' && kind !== 'self')) throw new RuleError('bad_card');
   const target = kind === 'self' ? p : action.target;
   if (!Number.isInteger(target) || !validTargets(state, p, card).includes(target)) throw new RuleError('bad_target');
+  if (card === 'DADU' && !PARITIES.includes(action.choice)) throw new RuleError('bad_action', 'Pilih genap atau ganjil');
 
   removeCard(me.cards, card);
   state.discard.push(card);
   pend.cardUsed = true;
   ev.push({ type: 'card_play', p, card, target });
 
+  if (card === 'DADU') { // Dadu Pilihan: lemparan berikutnya genap/ganjil (lihat move.rollAndMove)
+    me.parity = action.choice;
+    ev.push({ type: 'effect', p, kind: 'parity', by: p, card, choice: action.choice });
+    return;
+  }
   if (kind === 'self') { // Putar Balik: lemparan berikutnya pilih arah terbaik (lihat move.rollAndMove)
     me.smart = true;
     ev.push({ type: 'effect', p, kind: 'smart', by: p, card });
@@ -81,6 +89,7 @@ function applyAttack(state, src, tgt, card, rand, ev) {
     const from = T.pos;
     stepBack(state, tgt, fx.santet, ev);
     ev.push({ type: 'effect', p: tgt, kind: 'santet', by: src, from, to: T.pos });
+    followLink(state, tgt, ev, rand);
   } else if (card === 'TILANG') {
     T.skip++;
     ev.push({ type: 'effect', p: tgt, kind: 'tilang', by: src });

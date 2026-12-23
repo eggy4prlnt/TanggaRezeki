@@ -68,33 +68,6 @@ test('property:false -> property tiles are ordinary', () => {
   assert.ok(!types(apply(s2, ROLL(0), seqRand([1])).events).includes('rent'));
 });
 
-test(`KPR tile offers buy_house with coins >= BAL.housePrice (${BAL.housePrice}); buying sets house`, () => {
-  // 49 + 2 = 51 (kpr)
-  let r = apply(P({ players: [{ pos: 49, coins: BAL.housePrice }, {}] }), ROLL(0), seqRand([1]));
-  assert.equal(r.state.pending.kind, 'buy_house'); assert.equal(r.state.pending.price, BAL.housePrice);
-  r = apply(r.state, DECIDE(0, true), seqRand([]));
-  assert.equal(r.state.players[0].house, true); assert.equal(r.state.players[0].coins, 0);
-  assert.deepEqual(ofType(r.events, 'buy')[0], { type: 'buy', p: 0, what: 'house', price: BAL.housePrice });
-  assert.equal(r.state.turn, 1);
-});
-
-test('KPR: no offer when poor or already has house; decline/timeout keeps no house', () => {
-  let r = apply(P({ players: [{ pos: 49, coins: BAL.housePrice - 1 }, {}] }), ROLL(0), seqRand([1]));
-  assert.equal(r.state.pending.kind, 'turn');
-  r = apply(P({ players: [{ pos: 49, coins: 200, house: true }, {}] }), ROLL(0), seqRand([1]));
-  assert.equal(r.state.pending.kind, 'turn');
-  r = apply(P({ players: [{ pos: 49, coins: 200 }, {}] }), ROLL(0), seqRand([1]));
-  assert.equal(apply(r.state, TIMEOUT(0), seqRand([])).state.players[0].house, false);
-  assert.equal(apply(r.state, DECIDE(0, false), seqRand([])).state.players[0].coins, 200);
-});
-
-test('KPR works with property off (rezeki on); off without rezeki', () => {
-  const s = game({ settings: { rezeki: 'sedang' }, players: [{ pos: 49, coins: 100, seenPhases: ['bayi', 'sekolah', 'kuliah', 'kerja'] }, {}] });
-  assert.equal(apply(s, ROLL(0), seqRand([1])).state.pending.kind, 'buy_house');
-  const off = game({ players: [{ pos: 49 }, {}] });
-  assert.equal(apply(off, ROLL(0), seqRand([1])).state.pending.kind, 'turn');
-});
-
 test('married on first entering Nikah & Keluarga phase', () => {
   // 64 + 3 = 67 (nikah mulai 66)
   const s = P({ players: [{ pos: 64, coins: 5 }, {}] });

@@ -4,7 +4,7 @@ import { RuleError, turnPending } from './state.js';
 import { BAL } from './balance.js';
 import { playCard, resolveDefense } from './rules/jurus.js';
 import { PAUSED, gainCard, rollAndMove, resolveTile } from './rules/move.js';
-import { pay, tickDebt } from './rules/rezeki.js';
+import { pay, tickDebt, payPension } from './rules/rezeki.js';
 import { retireOrReject, endGame } from './rules/retire.js';
 import { openCasino, placeBet } from './rules/casino.js';
 import { resolveAudit } from './rules/audit.js';
@@ -46,7 +46,7 @@ const HANDLERS = {
   ANSWER(s, a, rand, ev) {
     expectPending(s, a, 'audit');
     if (a.answer == null) throw new RuleError('bad_action');
-    resolveAudit(s, a.answer, ev);
+    resolveAudit(s, a.answer, ev, rand);
   },
   DECIDE(s, a, rand, ev) {
     if (!DECISIONS[s.pending?.kind]) throw new RuleError(s.pending ? 'bad_action' : 'not_your_turn');
@@ -62,7 +62,7 @@ const HANDLERS = {
   TIMEOUT(s, a, rand, ev) {
     if (DECISIONS[s.pending?.kind]) return decide(s, a, false, rand, ev);
     if (s.pending?.kind === 'ack') return afterAck(s, expectPending(s, a, 'ack'), ev, rand);
-    if (s.pending?.kind === 'audit') { expectPending(s, a, 'audit'); return resolveAudit(s, null, ev); }   // waktu habis = gagal
+    if (s.pending?.kind === 'audit') { expectPending(s, a, 'audit'); return resolveAudit(s, null, ev, rand); }   // waktu habis = gagal
     expectPending(s, a, 'defend');
     resolveDefense(s, { ...a, card: null }, rand, ev);
   },
@@ -83,13 +83,6 @@ const DECISIONS = {
     ev.push({ type: 'buy', p: pend.p, what: 'prop', tile: pend.tile, price: pend.price });
     pay(s, pend.p, pend.price, 'properti', ev);
     s.owners[pend.tile] = pend.p;
-    return pend.then;
-  },
-  buy_house(s, pend, yes, rand, ev) {
-    if (!yes) return pend.then;
-    ev.push({ type: 'buy', p: pend.p, what: 'house', price: pend.price });
-    pay(s, pend.p, pend.price, 'rumah', ev);
-    s.players[pend.p].house = true;
     return pend.then;
   },
   casino(s, pend, yes) {
@@ -182,6 +175,7 @@ export function nextTurn(s, ev, rand) {
   s.pending = turnPending(i);
   ev.push({ type: 'turn', p: i });
   tickDebt(s, i, ev);
+  payPension(s, i, ev);
   catchUp(s, i, rand, ev);
 }
 

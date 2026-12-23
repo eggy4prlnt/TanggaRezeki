@@ -95,7 +95,6 @@ const LAYOUT = {
     snakes: [[26,15,'nyontek'],[36,23,'hujan'],[49,32,'skripsi'],[58,42,'phk'],[68,53,'bodong'],[74,57,'judol'],[77,64,'pinjol'],[87,76,'tilang'],[88,73,'asamUrat']],
     jurus: [7, 27, 48, 67, 85, 94],
     nasib: [11, 19, 31, 40, 52, 65, 80, 89],
-    kpr: { kerja: 2, nikah: 1 },
     props: { kuliah: 2, kerja: 3, nikah: 2, pensiun: 1 },
   },
   150: {
@@ -103,18 +102,16 @@ const LAYOUT = {
     phases: [['bayi', 1, 15], ['sekolah', 16, 30], ['remaja', 31, 45], ['kuliah', 46, 62], ['merantau', 63, 78], ['kerja', 79, 102], ['nikah', 103, 125], ['pensiun', 126, 150]],
     ladders: [[7,24,'bayiNgomong'],[18,45,'cerdasCermat'],[20,43,'lomba17'],[34,57,'osis'],[48,73,'sidang'],[65,86,'magang'],[78,102,'naikJabatan'],[94,120,'bonus'],[106,134,'mertua'],[121,148,'rapor'],[131,140,'jht']],
     snakes: [[28,6,'lupaPR'],[39,22,'warnet'],[40,21,'gebetan'],[49,41,'dosenKiller'],[59,33,'laptop'],[68,53,'busTerakhir'],[72,52,'calo'],[87,61,'bosMarah'],[100,80,'lembur'],[114,99,'cicilan'],[117,97,'listrik'],[130,112,'obat'],[133,104,'telepon'],[142,127,'kolesterol'],[146,124,'kamarMandi']],
-    kpr: { kerja: 2, nikah: 2 },
     props: { kuliah: 2, merantau: 2, kerja: 3, nikah: 3, pensiun: 2 },
   },
   200: {
     cols: 20, rows: 10,
     phases: [['bayi', 1, 14], ['sekolah', 15, 30], ['remaja', 31, 45], ['kuliah', 46, 60], ['merantau', 61, 76], ['kerja', 77, 100], ['usaha', 101, 122], ['nikah', 123, 146], ['cucu', 147, 170], ['pensiun', 171, 200]],
-    // Disetel Task 8 (preset Seumur Hidup, 2 generasi): petak Jurus separuh, KPR banyak supaya syarat rumah bisa dikejar.
+    // Disetel Task 8 (preset Seumur Hidup, 2 generasi): petak Jurus separuh.
     // Task 11 (R15): 21 tangga panjang (naik ±19–41) dan 18 ular pendek, tanpa silang.
     ladders: [[5,33,'imunisasi'],[9,30,'lomba17'],[18,57,'cerdasCermat'],[20,59,'snbp'],[32,51,'osis'],[39,79,'viral'],[49,72,'sidang'],[63,100,'kosMurah'],[71,93,'sedaerah'],[80,120,'naikJabatan'],[86,113,'bonus'],[90,111,'warungMaps'],[107,135,'katering'],[109,132,'arisan'],[119,158,'mertua'],[121,159,'rapor'],[140,181,'cucuLahir'],[145,178,'cpns'],[149,172,'cucuMengaji'],[161,197,'umrah'],[167,196,'jht']],
     snakes: [[28,16,'lupaPR'],[43,37,'warnet'],[48,36,'dosenKiller'],[64,54,'laptop'],[68,52,'busTerakhir'],[82,76,'bosMarah'],[89,75,'lembur'],[102,96,'judol'],[105,94,'warungSepi'],[124,118,'pungli'],[128,116,'cicilan'],[142,136,'listrik'],[146,133,'mertuaNginap'],[151,131,'cucuMal'],[164,154,'jagaCucu'],[169,153,'obat'],[183,176,'telepon'],[185,173,'kolesterol']],
     jurusN: 10,
-    kpr: { kerja: 3, usaha: 3, nikah: 4 },
     props: { kuliah: 2, merantau: 2, kerja: 3, usaha: 3, nikah: 2, cucu: 2, pensiun: 2 },
   },
 };
@@ -155,20 +152,19 @@ function build(size) {
   }
 
   const range = id => phases.find(p => p.id === id);
-  const kpr = [], properties = [];
-  for (const [id, n] of Object.entries(L.kpr)) kpr.push(...spread(taken, range(id).from, range(id).to, n));
+  const properties = [];
   for (const [id, n] of Object.entries(L.props)) {
     const ph = range(id), spec = PROP[id];
     spread(taken, ph.from, ph.to, n).forEach((tile, i) => {
       properties.push({ tile, name: spec.names[i % spec.names.length], price: spec.price, rent: Math.round(spec.price * 0.25) });
     });
   }
-  kpr.sort((a, b) => a - b); properties.sort((a, b) => a.tile - b.tile);
+  properties.sort((a, b) => a.tile - b.tile);
 
   const icons = { [size]: '🏖️' };
   for (const ph of phases) icons[ph.from] = PH[ph.id].icon;
 
-  return { size, cols: L.cols, rows: L.rows, phases, ladders, snakes, jurus, nasib, kpr, properties, icons };
+  return { size, cols: L.cols, rows: L.rows, phases, ladders, snakes, jurus, nasib, properties, icons };
 }
 
 const cache = new Map();

@@ -8,11 +8,11 @@ for (const size of [100, 150, 200]) test(`board ${size} valid`, () => {
   const ends = new Set();
   for (const l of b.ladders){ assert.ok(l.from < l.to && l.to < size && l.from > 1); for (const t of [l.from, l.to]){ assert.ok(!ends.has(t), `dobel ${t}`); ends.add(t); } }
   for (const s of b.snakes){ assert.ok(s.from > s.to && s.from < size && s.to >= 1); for (const t of [s.from, s.to]){ assert.ok(!ends.has(t), `dobel ${t}`); ends.add(t); } }
-  const special = [...b.jurus, ...b.nasib, ...b.kpr, ...b.properties.map(p => p.tile)];
+  const special = [...b.jurus, ...b.nasib, ...b.properties.map(p => p.tile)];
   assert.equal(new Set(special).size, special.length);
   for (const t of special){ assert.ok(!ends.has(t) && t > 1 && t < size); }
   assert.ok(b.ladders.length >= Math.round(size * 0.07) && b.snakes.length >= Math.round(size * 0.09));
-  assert.ok(b.kpr.length >= 3 && b.properties.length >= Math.round(size * 0.08));
+  assert.ok(b.properties.length >= Math.round(size * 0.08));
 });
 // Fase papan 100 sama dengan preview; tata letak ular/tangga disetel ulang di Task 8 (Ruling R2).
 test('100: fase sama dengan preview', () => {
@@ -29,9 +29,4 @@ test('koordinat zig-zag', () => {
   assert.deepEqual(tileCoord(b, b.cols), { col: b.cols - 1, row: 0 });
   assert.deepEqual(tileCoord(b, b.cols + 1), { col: b.cols - 1, row: 1 });
   assert.equal(phaseOf(b, 150).name, 'Pensiun');
-});
-
-for (const size of [100, 150, 200]) test(`board ${size} has a KPR tile in Nikah & Keluarga`, () => {
-  const b = getBoard(size), ph = b.phases.find(x => x.name === 'Nikah & Keluarga');
-  assert.ok(b.kpr.some(t => t >= ph.from && t <= ph.to));
 });

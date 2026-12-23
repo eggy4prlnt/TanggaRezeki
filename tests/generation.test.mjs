@@ -10,7 +10,7 @@ const seqRand = v => seqExact([...v, 99]);
 const G = (gens, pl = {}, o = {}) => game({ settings: { generations: gens, rezeki: 'sedang', property: true, retire: 'ringan' }, players: [{ pos: 98, married: true, ...pl }, { pos: 20 }], ...o });
 
 test('retire in gen 1 of 2 starts generation 2', () => {
-  const s = G(2, { coins: 41, house: true, cards: ['X'], seenPhases: ['a', 'b'] });
+  const s = G(2, { coins: 41, cards: ['X'], seenPhases: ['a', 'b'] });
   s.owners[7] = 0;
   const r = apply(s, ROLL(0), seqRand([1]));
   const t = types(r.events);
@@ -19,7 +19,7 @@ test('retire in gen 1 of 2 starts generation 2', () => {
   assert.deepEqual(ofType(r.events, 'newgen')[0], { type: 'newgen', p: 0, gen: 2, coins: Math.floor(41 * BAL.inheritCoins) });
   const pl = r.state.players[0];
   assert.equal(pl.pos, 1); assert.equal(pl.gen, 2); assert.equal(pl.coins, 20);
-  assert.equal(pl.married, false); assert.equal(pl.house, true);
+  assert.equal(pl.married, false);
   assert.deepEqual(pl.cards, ['X']); assert.equal(r.state.owners[7], 0);
   assert.deepEqual(pl.seenPhases, [phaseOf(r.state.customBoard, 1).id]);
   assert.equal(pl.genScores.length, 1);

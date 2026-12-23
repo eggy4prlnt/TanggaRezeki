@@ -22,10 +22,10 @@ const pct = x => Math.round(x * 100) + '%';
 
 // Mekanik yang menyala di room ini (settings null = semua, untuk panduan umum).
 export function activeMechanics(settings) {
-  if (!settings) return { all: true, rezeki: true, property: true, retire: true, score: true, kpr: true, kasino: true };
+  if (!settings) return { all: true, rezeki: true, property: true, retire: true, score: true, kasino: true };
   const rezeki = !!settings.rezeki, gens = settings.generations > 1;
   return {
-    all: false, rezeki, kpr: rezeki, kasino: rezeki && settings.kasino !== false,
+    all: false, rezeki, kasino: rezeki && settings.kasino !== false,
     property: !!settings.property && rezeki,
     retire: settings.retire !== 'mati' || gens,
     score: gens || settings.timeLimitMin > 0,
@@ -52,7 +52,6 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
         : 'Tumpukan kartu hijau-ungu. Dapat 1 kartu Jurus.') + ' Petak: ' + B.jurus.join(', ') + '.'),
       row('❓', 'Petak Nasib', 'Tanda tanya kuning melayang. Kartu kejadian + lempar dadu. Petak: ' + B.nasib.join(', ') + '.'),
       ...(on.property ? [row('🏪', 'Petak Properti', 'Bertulisan PROPERTI. Bisa dibeli; rumah kecil berwarna pemilik muncul di sudut petak. Petak: ' + B.properties.map(p => p.tile).join(', ') + '.')] : []),
-            ...(on.kpr ? [row('🏠', 'Petak KPR', `Bertulisan KPR. Kesempatan beli rumah seharga ${BAL.housePrice} koin. Petak: ` + B.kpr.join(', ') + '.')] : []),
       ...(on.all || settings.generations > 1 ? [row('👑', 'Tanda generasi', 'Mahkota kecil "G2"/"G3" di atas bidak generasi berikutnya.')] : []),
       row('📱', 'Jebakan Pinjol', 'HP merah melayang, dipasang lewat kartu Sebar Pinjol. Yang mendarat terpental mundur.'),
       row('🎲', 'Dadu', 'Satu dadu (1–6) dilempar di dekat bidak yang jalan.'),
@@ -101,6 +100,8 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     tabs.push({ key: 'rezeki', label: 'Rezeki', sections: [{ note: 'Rezeki = koin 💰. Koin tidak pernah minus; tidak ada yang tersingkir.', rows: [
       row('💰', 'Modal awal', `Tiap pemain mulai dengan ${start}.`),
       row('💼', 'Gajian', `+${BAL.salary} koin tiap pertama kali masuk fase baru (sekali per fase per generasi).`),
+      row('🪜', 'Bonus tangga', `+${BAL.ladderBonus} koin tiap naik tangga.`),
+      row('👴', 'Dana Pensiun', `+${BAL.pension} koin tiap awal giliran selama bidak ada di fase Pensiun.`),
       row('🃏', 'Beli kartu Jurus', `Di petak Jurus kartu tidak gratis: ${BAL.cardPrice} koin (kalau tangan belum penuh).`),
       row('🤫', 'Sogok ular', `Mendarat di kepala ular dan koin cukup: bayar ${BAL.sogokBase} + ${BAL.sogokPerTile} × panjang ular, lalu tidak turun.`),
       row('📱', 'Utang Pinjol', `Kena jebakan Pinjol atau ular "${PINJOL_TITLE}": utang +${BAL.pinjolDebt} koin. Ditagih ${BAL.debtPay} koin tiap ${BAL.debtEvery} giliranmu sampai lunas. Ikon 🧾 di daftar pemain.`),
@@ -149,16 +150,15 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
     const rows = [];
     if (on.all || mode === 'mati') rows.push(row('🏖️', 'Syarat Mati', 'Siapa pun yang mendarat pas di petak akhir langsung pensiun (finis).'));
     if (on.all || mode === 'ringan') rows.push(row('💍', 'Syarat Ringan', `Harus sudah Nikah sebelum pensiun.`));
-    if (on.all || mode === 'lengkap') rows.push(row('🏠', 'Syarat Lengkap', `Harus Nikah + Punya rumah + Tabungan minimal ${BAL.savingsMin} koin saat sampai petak akhir.`));
+    if (on.all || mode === 'lengkap') rows.push(row('💰', 'Syarat Lengkap', `Harus Nikah + Tabungan minimal ${BAL.savingsMin} koin saat sampai petak akhir.`));
     if (on.all || mode !== 'mati') {
       rows.push(row('💍', 'Nikah', `Otomatis saat pertama kali masuk fase "${NIKAH_PHASE}".`));
-      if (on.all || mode === 'lengkap') rows.push(row('🏠', 'Punya rumah', `Beli rumah di petak KPR seharga ${BAL.housePrice} koin.`));
-      rows.push(row('🙅', 'Ditolak pensiun', `Syarat belum lengkap → "Belum boleh pensiun, kerja lagi!": balik ke awal fase "${NIKAH_PHASE}", gajian fase itu dan sesudahnya cair lagi.`));
-      rows.push(row('✅', 'Ikon syarat', 'Ikon 💍 🏠 💰 di daftar pemain menyala kalau syaratnya sudah terpenuhi.'));
+      rows.push(row('🙅', 'Ditolak pensiun', `Belum nikah → balik ke awal fase "${NIKAH_PHASE}", gajian fase itu dan sesudahnya cair lagi. Cuma kurang tabungan → mundur ${BAL.rejectBack} petak sambil kerja serabutan +${BAL.rejectWage} koin.`));
+      rows.push(row('✅', 'Ikon syarat', 'Ikon 💍 💰 di daftar pemain menyala kalau syaratnya sudah terpenuhi.'));
     }
     if (on.all || gens > 1) {
       rows.push(row('👑', on.all ? 'Generasi (1–3)' : `${gens} generasi`, 'Pensiun sebelum generasi terakhir = belum menang: skor generasi dicatat, lalu mulai lagi dari petak 1 sebagai anakmu.'));
-      rows.push(row('🎁', 'Warisan', `Anak mewarisi ${pct(BAL.inheritCoins)} koin; rumah, properti, kartu, dan utang ikut turun. Nikah dan gajian diulang.`));
+      rows.push(row('🎁', 'Warisan', `Anak mewarisi ${pct(BAL.inheritCoins)} koin; properti, kartu, dan utang ikut turun. Nikah dan gajian diulang.`));
     }
     rows.push(row('🏁', 'Akhir game', 'Pensiun di generasi terakhir = finis: juara 1, 2, 3 menurut urutan finis. Yang sudah finis menonton (tidak dapat giliran lagi). Game selesai saat 3 pemain finis (2 pemain: 1; 3 pemain: 2), sisanya diurutkan dari skor.'));
     tabs.push({ key: 'pensiun', label: 'Pensiun & Generasi', sections: [{
@@ -187,8 +187,9 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
       : `Mendarat pas di petak ${size} = finis. Game jalan terus sampai 3 pemain finis: juara 1, 2, 3 menurut urutan finis.`),
     row('👀', 'Sudah finis', 'Bidakmu tetap di petak akhir dan kamu menonton sampai game selesai.'),
     row('🃏', 'Kartu besar', 'Kartu Jurus yang dimainkan dan kartu Nasib tampil besar sampai ditutup (OKE). Giliran baru pindah setelah pemainnya menekan OKE atau waktunya habis.'),
-    row('↩️', 'Mantul', `Kalau angka dadu melebihi ${size}, sisa langkah berjalan mundur.`),
+    row('↩️', 'Mantul', `Kalau angka dadu melebihi ${size}, sisa langkah berjalan mundur. Mantul ke kaki tangga / kepala ular → ikut naik / turun.`),
     row('💥', 'Senggolan', `Mendarat di petak yang sudah ada bidaknya: bidak lama terdorong mundur ${SENGGOL_BACK} (kecuali di petak 1).`),
+    row('🪜', 'Kedorong ke tangga/ular', 'Terdorong mundur (senggolan, Santet, gagal Audit) tepat ke kaki tangga atau kepala ular → ikut naik / turun.'),
     row('🚓', 'Ditilang', 'Kehilangan 1 giliran. Tanda "ditilang" muncul di daftar pemain.'),
     row('↩️', 'Jalan mundur', 'Dari kartu Salah Jalan lawan. Tanda "mundur" muncul di daftar pemain. Putar Balik bisa menangkalnya.'),
     row('🤝', 'Tangkis', `Orang Dalam membatalkan serangan, Ruqyah memantulkannya ke pengirim. Waktu memilih ${HOST.defendMs / 1000} detik.`),
@@ -200,19 +201,19 @@ export function guideTabs(board, settings = null, { buildingName = ph => ph.buil
   return tabs;
 }
 
-// Isi tooltip satu petak. opts: { settings, state, props, kpr } — props/kpr bawaan mengikuti settings.
-// state (opsional) dipakai untuk jebakan, pemilik properti, rumah pemain & bidak di petak itu.
+// Isi tooltip satu petak. opts: { settings, state, props } — props bawaan mengikuti settings.
+// state (opsional) dipakai untuk jebakan, pemilik properti & bidak di petak itu.
 export function tileTip(board, n, opts = {}) {
   const B = board, st = opts.state, settings = opts.settings ?? st?.settings ?? null;
   const on = activeMechanics(settings);
-  const showProps = opts.props ?? on.property, showKpr = opts.kpr ?? on.kpr;
+  const showProps = opts.props ?? on.property;
   const ph = phaseOf(B, n), lines = [];
   const lad = B.ladders.find(l => l.from === n), ladTop = B.ladders.find(l => l.to === n);
   const sn = B.snakes.find(s => s.from === n), snTail = B.snakes.find(s => s.to === n);
   const prop = showProps && B.properties.find(p => p.tile === n);
   if (n === B.size) lines.push(['🏖️', 'Pensiun', 'Tujuan akhir. Harus pas, kelebihan langkah memantul mundur.']);
   else if (B.icons[n]) lines.push([B.icons[n], PHASE_START[ph.id] || ph.name, 'Awal fase ' + ph.name + '.']);
-  if (lad) lines.push(['🪜', 'Tangga: ' + lad.title, `${lad.text} Naik ke petak ${lad.to}.`]);
+  if (lad) lines.push(['🪜', 'Tangga: ' + lad.title, `${lad.text} Naik ke petak ${lad.to}.` + (on.rezeki ? ` Bonus +${BAL.ladderBonus} koin.` : "")]);
   if (ladTop) lines.push(['⬆️', 'Ujung tangga', `Tujuan tangga "${ladTop.title}" dari petak ${ladTop.from}.`]);
   if (sn) lines.push(['🐍', 'Ular: ' + sn.title, `${sn.text} Turun ke petak ${sn.to}.` +
     (on.rezeki && !on.all ? ` Bisa disogok ${sogokCost(sn.from, sn.to)} koin.` : '')]);
@@ -226,11 +227,6 @@ export function tileTip(board, n, opts = {}) {
     lines.push(['🏪', 'Properti: ' + prop.name, owner
       ? `Milik <span style="color:${owner.color}">●</span> ${esc(owner.name)} (harga ${prop.price} koin). Pemain lain yang mendarat bayar sewa ${prop.rent} koin.`
       : `Belum ada pemilik. Harga ${prop.price} koin, sewa ${prop.rent} koin.`]);
-  }
-  if (showKpr && B.kpr.includes(n)) {
-    const owners = st ? st.players.filter(p => p.house) : [];
-    lines.push(['🏠', 'Petak KPR', `Kesempatan beli rumah seharga ${BAL.housePrice} koin${on.all || settings?.retire === 'lengkap' ? ' (syarat pensiun Lengkap)' : ''}.` +
-      (owners.length ? ' Sudah punya rumah: ' + owners.map(p => `<span style="color:${p.color}">●</span> ${esc(p.name)}`).join(', ') + '.' : '')]);
   }
   if (st) {
     const trap = st.traps?.[n];

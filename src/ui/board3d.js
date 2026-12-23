@@ -63,7 +63,7 @@ function boardTexture(opts){
   cv.width = Math.round((cols + 2 * TEX_M) * T); cv.height = Math.round((rows + 2 * TEX_M) * T);
   const g = cv.getContext('2d');
   const label = n => board.jurus.includes(n) ? 'JURUS' : board.nasib.includes(n) ? 'NASIB'
-    : opts.props && board.properties.some(p => p.tile === n) ? 'PROPERTI' : opts.kpr && board.kpr.includes(n) ? 'KPR' : '';
+    : opts.props && board.properties.some(p => p.tile === n) ? 'PROPERTI' : '';
   // angka petak lebih besar di papan lebar (kamera lebih jauh); 3 digit 56 px masih muat di petak 184 px
   const numPx = cols >= 20 ? 56 : cols >= 15 ? 50 : 44;
   const draw = () => {
@@ -384,7 +384,7 @@ export function perfProbe(cmd){
 }
 
 // ── bangun papan untuk data `b` (getBoard). Dipanggil ulang saat ukuran berubah.
-// opts.props / opts.kpr: tampilkan label PROPERTI / KPR di petak (sesuai pengaturan room).
+// opts.props: tampilkan label PROPERTI di petak (sesuai pengaturan room).
 const SNAKE_COLORS = [0xFF4B59, 0x24B988, 0x9658F7, 0xF6B51E, 0xEE6A14, 0x14B8C4, 0xFF6CB8, 0x2563EB, 0x7C8B2E,
   0xB5179E, 0x65A30D, 0x4F46E5];
 // warna ular: tiap ular mendapat warna yang ular lain berwarna sama-nya paling jauh (rakus menurut jarak segmen)
@@ -410,7 +410,7 @@ function disposeTree(o){
   });
 }
 export function buildBoard(b, opts = {}){
-  opts = { props: true, kpr: true, ...opts };
+  opts = { props: true, ...opts };
   if (boardGroup){ scene.remove(boardGroup); disposeTree(boardGroup); }
   if (ghost){ disposeTree(ghost); ghost = null; }
   for (const k in trapMeshes) delete trapMeshes[k];
@@ -535,9 +535,9 @@ function anim(ms, step){
 
 export function focus(i){ followTarget = pawns[i] ? pawns[i].group : null; poke(); }
 
-// lompat petak demi petak sesuai daftar petak. HOP_MS per petak di kecepatan normal (Ruling R43: 2× lebih pelan dari
-// semula 190 ms supaya langkah bisa diikuti mata); tetap dikali pengaturan kecepatan animasi lewat anim().
-export const HOP_MS = 380;
+// lompat petak demi petak sesuai daftar petak. HOP_MS per petak di kecepatan normal (Ruling R43 sempat 380 ms;
+// owner: terlalu lambat → 210 ms); tetap dikali pengaturan kecepatan animasi lewat anim().
+export const HOP_MS = 210;
 export async function hopPath(i, path, onStep){
   const g = pawns[i].group;
   followTarget = g;

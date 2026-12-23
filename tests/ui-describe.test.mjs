@@ -58,8 +58,8 @@ test('describe: names, board titles and numbers come from the event/state/board'
   assert.equal(describe({ type: 'senggol', p: 2, by: 1, from: 9, to: 7 }, ctx).msg, 'Budi nyerobot tempat. Cici terdorong ke 7.');
   assert.match(describe({ type: 'trap', p: 2, tile: 9, from: 9, to: 1 }, { ...ctx, trapOwner: () => 3 }).msg, /^Jebakan dari Dodi\. Cici mundur ke 1\./);
   assert.match(describe({ type: 'trap', p: 2, tile: 9, from: 9, to: 1 }, ctx).msg, new RegExp(`Utang pinjol \\+${BAL.pinjolDebt}`), 'rezeki on → debt note');
-  assert.equal(describe({ type: 'retire_reject', p: 1, from: 150, to: 90, missing: ['nikah', 'rumah', 'tabungan'] }, ctx).msg,
-    `Kurang nikah, rumah dan tabungan ${BAL.savingsMin} koin. Budi balik kerja ke petak 90.`);
+  assert.equal(describe({ type: 'retire_reject', p: 1, from: 150, to: 90, missing: ['nikah', 'tabungan'] }, ctx).msg,
+    `Kurang nikah dan tabungan ${BAL.savingsMin} koin. Budi balik kerja ke petak 90.`);
   assert.equal(describe({ type: 'coins', p: 1, delta: -10, reason: 'cicilan' }, ctx).title, '📉 Cicilan pinjol');
   assert.equal(describe({ type: 'bounce', p: 1 }, { ...ctx, pos: () => 97 }).msg, 'Budi kelebihan langkah, mantul ke 97.');
 });
@@ -95,7 +95,7 @@ test('playerInfo: coins/debt only with Rezeki, requirement icons by retire mode,
   i = playerInfo(v, 1, [true, false, true, true]);
   assert.equal(i.coins, BAL.startCoins.sedang);
   assert.equal(i.debt, 30);
-  assert.deepEqual(i.reqs.map(r => [r.icon, r.ok]), [['💍', true], ['🏠', false], ['💰', false]]);
+  assert.deepEqual(i.reqs.map(r => [r.icon, r.ok]), [['💍', true], ['💰', BAL.startCoins.sedang >= BAL.savingsMin]]);
   assert.equal(i.gen, 'G1/2');
   assert.deepEqual(i.flags.map(f => f.icon), ['🤖', '📴']);
   assert.equal(i.phase, 'Bayi & Balita');
@@ -109,7 +109,7 @@ test('decisionInfo: price and balance always shown', () => {
   const prop = board.properties[0], sn = board.snakes[0];
   const cases = [
     { kind: 'buy_card', p: 0, price: 10 }, { kind: 'buy_prop', p: 0, tile: prop.tile, price: prop.price },
-    { kind: 'buy_house', p: 0, tile: board.kpr[0], price: 60 }, { kind: 'sogok', p: 0, tile: sn.from, cost: 25 },
+    { kind: 'sogok', p: 0, tile: sn.from, cost: 25 },
   ];
   for (const pend of cases) {
     const d = decisionInfo(st, pend, me), cost = pend.cost ?? pend.price;
@@ -118,8 +118,7 @@ test('decisionInfo: price and balance always shown', () => {
     assert.ok(d.yes && d.no);
   }
   assert.match(decisionInfo(st, cases[1], me).title, new RegExp(prop.name));
-  assert.match(decisionInfo(st, cases[2], me).body, /syarat pensiun/);
-  assert.match(decisionInfo(st, cases[3], me).body, new RegExp(`turun ke petak ${sn.to}`));
+  assert.match(decisionInfo(st, cases[2], me).body, new RegExp(`turun ke petak ${sn.to}`));
 });
 
 test('viewForTargets: core validTargets works on a filtered view (Begal needs opponent hand counts)', () => {
@@ -167,8 +166,8 @@ test('playerInfo reqs carry keys and tabungan have/need from core BAL (wallet, R
   const st = game('seumur');
   st.players[0].coins = BAL.savingsMin - 1;
   const r = playerInfo(viewFor(st, 0), 0).reqs;
-  assert.deepEqual(r.map(x => x.key), ['nikah', 'rumah', 'tabungan']);
-  assert.deepEqual([r[2].have, r[2].need, r[2].ok], [BAL.savingsMin - 1, BAL.savingsMin, false]);
+  assert.deepEqual(r.map(x => x.key), ['nikah', 'tabungan']);
+  assert.deepEqual([r[1].have, r[1].need, r[1].ok], [BAL.savingsMin - 1, BAL.savingsMin, false]);
 });
 
 test('playerDetail: public info only — card count, properties with rent, flags in words, stats (R29)', () => {
@@ -186,7 +185,7 @@ test('playerDetail: public info only — card count, properties with rent, flags
   assert.equal(d.status, 'Terputus');
   assert.equal(d.debt, 20); assert.equal(d.me, false); assert.equal(d.gen, '1/2');
   assert.equal(d.stats.find(x => x.label === 'Serangan dikirim').n, 3);
-  assert.equal(d.reqs.length, 3);
+  assert.equal(d.reqs.length, 2);
   const k = playerDetail(viewFor(game('dasar'), 0), 0, 0);
   assert.equal(k.coins, null); assert.deepEqual(k.props, []); assert.deepEqual(k.reqs, []); assert.equal(k.me, true);
   assert.ok(!k.stats.some(x => x.label === 'Kena pinjol'), 'pinjol stat only with Rezeki');

@@ -91,7 +91,7 @@ async function main() {
     }
     if (st.modalOn) {
       // Tombol pertama (beli / tangkis / sasaran pertama / PAKAI / OKE), kecuali beli kartu dan sogok yang sudah pernah
-      // tampil: tolak (tombol terakhir) supaya koin cukup untuk properti dan KPR.
+      // tampil: tolak (tombol terakhir) supaya koin cukup untuk properti.
       const last = /Beli kartu|Sogok/.test(st.h3 || '') && (st.modals.filter(k => k === 'buy_card' || k === 'sogok').length > 2);
       await ev(`[...document.querySelectorAll('#mbox button')].at(${last ? -1 : 0})?.click()`);
       clicks.modal++;

@@ -808,6 +808,7 @@ function sanitize(a, p) {
   const out = { type: a.type, p };
   if ('card' in a) out.card = typeof a.card === 'string' ? a.card.slice(0, 40) : null;
   if ('target' in a) out.target = Number.isInteger(a.target) ? a.target : null;
+  if ('choice' in a) out.choice = a.choice === 'genap' || a.choice === 'ganjil' ? a.choice : null;
   if ('yes' in a) out.yes = a.yes === true;
   if ('stake' in a) out.stake = Number.isInteger(a.stake) ? a.stake : null;
   if ('bet' in a) out.bet = typeof a.bet === 'string' ? a.bet.slice(0, 24) : null;

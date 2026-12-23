@@ -13,7 +13,30 @@ test('santet mundur 6 (normal) dan 4 (santai)', () => {
   assert.equal(r.state.players[1].pos, 24);
   assert.deepEqual(ofType(r.events, 'effect')[0], { type: 'effect', p: 1, kind: 'santet', by: 0, from: 30, to: 24 });
   s = game({ settings: { intensity: 'santai' }, players: [{ cards: ['SANTET'] }, { pos: 30 }] });
-  assert.equal(play(s, 'SANTET', 1).state.players[1].pos, 26);
+  // santai: 30 - 4 = 26 = kepala ular 26→6 → ikut turun (kedorong mundur ke ular)
+  r = play(s, 'SANTET', 1, seqRand([0, 0]));
+  assert.equal(r.state.players[1].pos, 6);
+  assert.deepEqual(ofType(r.events, 'snake')[0], { type: 'snake', p: 1, from: 26, to: 6 });
+});
+
+test('santet ke kaki tangga: ikut naik tangganya', () => {
+  // 19 - 6 = 13 = kaki tangga 13→32
+  const r = play(game({ players: [{ cards: ['SANTET'] }, { pos: 19 }] }), 'SANTET', 1);
+  assert.equal(r.state.players[1].pos, 32);
+  assert.deepEqual(ofType(r.events, 'ladder')[0], { type: 'ladder', p: 1, from: 13, to: 32 });
+});
+
+test('Dadu Pilihan: genap → 2/4/6, ganjil → 1/3/5; sekali per lemparan', () => {
+  const s = game({ players: [{ pos: 2, cards: ['DADU', 'DADU'] }, {}] });
+  assert.throws(() => play(s, 'DADU', 0), e => e.code === 'bad_action', 'tanpa pilihan ditolak');
+  let r = apply(s, { type: 'PLAY_CARD', p: 0, card: 'DADU', target: 0, choice: 'genap' }, seqRand([]));
+  assert.equal(r.state.players[0].parity, 'genap');
+  assert.deepEqual(validTargets(r.state, 0, 'DADU'), [], 'sudah aktif');
+  r = apply(r.state, { type: 'ROLL', p: 0 }, seqRand([2, 99, 99, 99]));
+  assert.equal(ofType(r.events, 'dice')[0].n, 6); assert.equal(r.state.players[0].pos, 8);
+  assert.equal(r.state.players[0].parity, null);
+  const g = apply(s, { type: 'PLAY_CARD', p: 0, card: 'DADU', target: 0, choice: 'ganjil' }, seqRand([]));
+  for (const [k, n] of [[0, 1], [1, 3], [2, 5]]) assert.equal(ofType(apply(g.state, { type: 'ROLL', p: 0 }, seqRand([k, 99, 99, 99])).events, 'dice')[0].n, n);
 });
 
 test('santet tidak turun di bawah petak 1', () => {

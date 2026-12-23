@@ -16,7 +16,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prof)); } ca
 export const PRESET_NOTE = {
   // Durasi: simulasi semua-bot 4–10 pemain, 8 detik per giliran (README → Keseimbangan).
   normal: 'Papan 150, koin Rezeki, Kasino, syarat pensiun: nikah. ±35–75 menit.',
-  seumur: 'Papan 200, properti, KPR, syarat lengkap, 2 generasi. ±1–2 jam.',
+  seumur: 'Papan 200, properti, syarat lengkap, 2 generasi. ±1–2 jam.',
 };
 
 let H = {};
